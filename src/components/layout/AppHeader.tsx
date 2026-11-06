@@ -18,8 +18,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
   return (
     <header className="sticky top-0 z-30 flex flex-col gap-2 px-4 py-2 bg-vault-base border-b border-vault text-gray-100 print:hidden">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="text-lg font-bold tracking-widest text-accent-cyan-bright glow-cyan">KOSH</span>
+          <span className="whitespace-nowrap rounded-full border border-amber-500/50 bg-amber-950/40 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-amber-400">
+            [PREVIEW / SANDBOX]
+          </span>
           <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-vault-card border border-vault font-mono text-[10px] tracking-widest text-accent-mint whitespace-nowrap">
             <span className="relative flex w-1.5 h-1.5">
               <span className="absolute inline-flex w-full h-full rounded-full bg-accent-mint opacity-75 animate-ping" />

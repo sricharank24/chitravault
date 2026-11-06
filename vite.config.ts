@@ -12,10 +12,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'robots.txt'],
       manifest: {
-        name: 'KOSH — Sovereign Household Vault',
-        short_name: 'KOSH',
+        id: 'kosh-preview',
+        name: 'Kosh (Preview)',
+        short_name: 'Kosh (Preview)',
         description: '100% offline, air-gapped sovereign household ledger and continuity vault.',
-        theme_color: '#0A0C10',
+        // Amber-tinted so the preview's status bar / splash differs from the production install.
+        theme_color: '#2a1d06',
         background_color: '#0A0C10',
         display: 'standalone',
         orientation: 'portrait',
