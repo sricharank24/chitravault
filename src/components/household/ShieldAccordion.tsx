@@ -1,0 +1,109 @@
+import React, { useState } from 'react';
+import { ChevronDown, Plus, TriangleAlert } from 'lucide-react';
+import type { HouseholdRecord } from '../../types/household';
+import type { AuditGap } from '../../utils/readinessEngine';
+import { ExpiryBadge } from '../documents/ExpiryBadge';
+import { SUBTYPES } from './householdConfig';
+
+interface ShieldAccordionProps {
+  title: string;
+  records: HouseholdRecord[];
+  /** Audit gaps that belong to this section; they mark it and open it by default. */
+  gaps: AuditGap[];
+  /** Extra read-only line(s) shown above the records (e.g. blood group). */
+  summary?: React.ReactNode;
+  hint?: string;
+  onAdd?: () => void;
+  onOpenRecord: (record: HouseholdRecord) => void;
+}
+
+const NOMINEE_STYLE: Record<string, string> = {
+  registered: 'border-emerald-500/40 bg-emerald-950/40 text-emerald-400',
+  missing: 'border-rose-500/40 bg-rose-950/40 text-rose-400',
+  na: 'border-zinc-700 bg-zinc-900 text-zinc-500',
+};
+
+const subTypeLabel = (record: HouseholdRecord) =>
+  SUBTYPES[record.category]?.find((s) => s.value === record.subType)?.label ?? record.subType.replace(/_/g, ' ');
+
+/** One collapsible shield section: its records, a "+ Add" button, and a marker when the audit found gaps in it. */
+export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records, gaps, summary, hint, onAdd, onOpenRecord }) => {
+  const worst = gaps.some((g) => g.severity === 'critical') ? 'critical' : gaps.length > 0 ? 'warning' : null;
+  const [open, setOpen] = useState(gaps.length > 0);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left touch-manipulation"
+      >
+        <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${open ? '' : '-rotate-90'}`} />
+        <span className="min-w-0 flex-1 truncate font-mono text-xs font-bold uppercase tracking-wider text-zinc-200">{title}</span>
+        {worst && (
+          <span
+            className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+              worst === 'critical' ? 'border-rose-500/40 bg-rose-950/40 text-rose-400' : 'border-amber-500/40 bg-amber-950/40 text-amber-400'
+            }`}
+          >
+            <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+            {gaps.length}
+          </span>
+        )}
+        <span className="shrink-0 font-mono text-[10px] text-zinc-500">{records.length}</span>
+      </button>
+
+      {open && (
+        <div className="flex flex-col gap-2 border-t border-zinc-800 p-3">
+          {summary}
+          {hint && <p className="font-mono text-[10px] text-amber-400">{hint}</p>}
+
+          {records.length === 0 && !summary && <p className="font-mono text-[11px] text-zinc-500">[ NOTHING FILED HERE YET ]</p>}
+
+          {records.map((record) => (
+            <button
+              key={record.id}
+              type="button"
+              onClick={() => onOpenRecord(record)}
+              className="flex w-full flex-col gap-1 rounded border border-zinc-800 bg-black/40 p-2.5 text-left transition-colors hover:border-zinc-600 active:bg-zinc-900 touch-manipulation"
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-zinc-100">{record.title}</span>
+                  <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                    {subTypeLabel(record)}
+                    {record.institutionOrIssuer ? ` · ${record.institutionOrIssuer}` : ''}
+                  </span>
+                </span>
+                {record.expiryDate && <ExpiryBadge expiryDate={record.expiryDate} />}
+              </span>
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {record.accountOrPolicyNumber && (
+                  <span className="break-all font-mono text-xs text-zinc-300">{record.accountOrPolicyNumber}</span>
+                )}
+                {record.expiryDate && <span className="font-mono text-[10px] text-zinc-500">EXP {record.expiryDate}</span>}
+                {record.nomineeStatus && (
+                  <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${NOMINEE_STYLE[record.nomineeStatus]}`}>
+                    Nominee: {record.nomineeStatus}
+                    {record.nomineeStatus === 'registered' && record.nomineeName ? ` · ${record.nomineeName}` : ''}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+
+          {onAdd && (
+            <button
+              type="button"
+              onClick={onAdd}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded border border-dashed border-zinc-700 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-cyan-500 hover:text-cyan-400 touch-manipulation"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

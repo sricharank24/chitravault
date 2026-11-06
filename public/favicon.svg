@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Dark Matte Zinc Chassis Background -->
+    <radialGradient id="zincBase" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#18181b" />
+      <stop offset="100%" stop-color="#09090b" />
+    </radialGradient>
+
+    <!-- Fluorescent Ice-Cyan Crown Gradient -->
+    <linearGradient id="fluorCyanTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="30%" stop-color="#cffafe" />
+      <stop offset="75%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+
+    <!-- Fluorescent Cyan Left Shard -->
+    <linearGradient id="fluorCyanLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="70%" stop-color="#0891b2" />
+      <stop offset="100%" stop-color="#0e7490" />
+    </linearGradient>
+
+    <!-- Fluorescent Cyan Right Shard -->
+    <linearGradient id="fluorCyanRight" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="70%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+
+    <!-- Core Vault Glowing Center -->
+    <radialGradient id="apertureGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#67e8f9" />
+      <stop offset="85%" stop-color="#0891b2" />
+      <stop offset="100%" stop-color="#082f49" />
+    </radialGradient>
+  </defs>
+
+  <!-- 1. Background Chassis -->
+  <rect width="512" height="512" rx="112" fill="url(#zincBase)" />
+  <rect width="504" height="504" x="4" y="4" rx="108" fill="none" stroke="#27272a" stroke-width="3" stroke-opacity="0.8" />
+
+  <!-- 2. Concentric Outer Hex Border (Mathematically Exact R=215, Center=256,256) -->
+  <polygon points="256,41 442,148 442,364 256,471 70,364 70,148" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-opacity="0.4" stroke-dasharray="14 10" />
+
+  <!-- 3. Corner Tactical Crosshairs -->
+  <path d="M 92 68 L 68 68 L 68 92" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-opacity="0.6" stroke-linecap="square" />
+  <path d="M 420 68 L 444 68 L 444 92" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-opacity="0.6" stroke-linecap="square" />
+  <path d="M 68 420 L 68 444 L 92 444" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-opacity="0.6" stroke-linecap="square" />
+  <path d="M 444 420 L 444 444 L 420 444" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-opacity="0.6" stroke-linecap="square" />
+
+  <!-- 4. Three Symmetric Hex Keystone Plates (Separated by 12px Clean Radiating Seams) -->
+  
+  <!-- Upper Crown Keystone -->
+  <path d="M 256 68 
+           L 418 162 
+           L 358 196 
+           L 256 138 
+           L 154 196 
+           L 94 162 Z" fill="url(#fluorCyanTop)" />
+
+  <!-- Lower Left Keystone Plate -->
+  <path d="M 86 182 
+           L 146 216 
+           L 146 324 
+           L 248 382 
+           L 248 452 
+           L 86 358 Z" fill="url(#fluorCyanLeft)" />
+
+  <!-- Lower Right Keystone Plate -->
+  <path d="M 426 182 
+           L 426 358 
+           L 264 452 
+           L 264 382 
+           L 366 324 
+           L 366 216 Z" fill="url(#fluorCyanRight)" />
+
+  <!-- 5. Central Concentric Hex Core (Aperture Lock) -->
+  <polygon points="256,166 334,211 334,301 256,346 178,301 178,211" fill="#07141f" stroke="#38bdf8" stroke-width="7" stroke-linejoin="round" />
+
+  <!-- Inner Radiant Focal Diamond -->
+  <polygon points="256,204 301,230 301,282 256,308 211,282 211,230" fill="url(#apertureGlow)" />
+
+  <!-- White-Hot Optical Reticle Pip -->
+  <circle cx="256" cy="256" r="12" fill="#ffffff" />
+  <circle cx="256" cy="256" r="22" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.8" stroke-dasharray="5 3" />
+</svg>

@@ -1,0 +1,187 @@
+import React, { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, type VaultDocument } from './db';
+import { AppHeader } from './components/layout/AppHeader';
+import { BottomNav, type TabType } from './components/layout/BottomNav';
+import { DashboardView } from './components/dashboard/DashboardView';
+import { VaultView } from './views/VaultView';
+import { viewForAddChoice, type VaultViewState } from './views/vaultViewState';
+import type { AddRecordChoice } from './components/dashboard/AddRecordSheet';
+import { LockScreen } from './components/LockScreen';
+import { ReloadPrompt } from './components/ReloadPrompt';
+import { useAuthSession } from './utils/useAuthSession';
+import { WelcomeModal } from './components/onboarding/WelcomeModal';
+import { BootSequence } from './components/common/BootSequence';
+import { RadarView } from './views/RadarView';
+import { SettingsView } from './views/SettingsView';
+import { migrateLegacyDocumentsIfNeeded } from './utils/householdMigration';
+import { EmergencyView } from './views/EmergencyView';
+import { HouseholdView } from './views/HouseholdView';
+import { ContinuityView } from './views/ContinuityView';
+import {
+  useOnboardingState,
+  completeItem,
+  type OnboardingItem,
+  type OnboardingStageId,
+} from './utils/onboardingState';
+
+export const App: React.FC = () => {
+  const [isBooting, setIsBooting] = useState(true);
+
+  // Copy legacy documents into the household model (a no-op once it has run; legacy rows are never touched).
+  useEffect(() => {
+    migrateLegacyDocumentsIfNeeded().catch((error) => console.error('[KOSH] Household migration failed', error));
+  }, []);
+
+  // Ask the browser to exempt the vault's IndexedDB from automatic eviction under storage pressure.
+  useEffect(() => {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then((persistent) => {
+        console.log(`[KOSH Storage] Persistent mode: ${persistent ? 'GRANTED' : 'DEFAULT'}`);
+      });
+    }
+  }, []);
+  const auth = useAuthSession();
+  const [setupSkipped, setSetupSkipped] = useState(false);
+  const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
+  const [activeTab, setActiveTab] = useState<TabType>('vault');
+  const [showSettings, setShowSettings] = useState(false);
+  /** The Household tab shows the household model; this opens the older flat document vault instead. */
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'dashboard' | 'all-docs'>('dashboard');
+  const [docsView, setDocsView] = useState<VaultViewState>({ mode: 'list' });
+  const [pendingOnboardingItem, setPendingOnboardingItem] = useState<{
+    stageId: OnboardingStageId;
+    itemId: string;
+  } | null>(null);
+
+  const onboarding = useOnboardingState();
+  const documents = useLiveQuery(() => db.documents.toArray()) || [];
+
+  const openDocument = (doc: VaultDocument) => {
+    setDocsView({ mode: 'detail', id: doc.id });
+    setViewMode('all-docs');
+  };
+
+  const openAllDocs = () => {
+    setDocsView({ mode: 'list' });
+    setViewMode('all-docs');
+  };
+
+  const openAddRecord = (choice: AddRecordChoice) => {
+    setPendingOnboardingItem(null);
+    setDocsView(viewForAddChoice(choice));
+    setViewMode('all-docs');
+  };
+
+  const openOnboardingDocument = (stageId: OnboardingStageId, item: OnboardingItem) => {
+    setPendingOnboardingItem({ stageId, itemId: item.id });
+    if (item.formVariant === 'health-insurance') setDocsView({ mode: 'create-record', kind: 'health_insurance' });
+    else if (item.insuranceKind === 'motor') setDocsView({ mode: 'create-record', kind: 'motor_insurance' });
+    else setDocsView({ mode: 'create', initialValues: { title: item.suggestedTitle, category: item.category } });
+    setViewMode('all-docs');
+  };
+
+  const openCashlessCardForm = () => {
+    setDocsView({ mode: 'create-record', kind: 'health_insurance' });
+    setViewMode('all-docs');
+  };
+
+  /** The Vault's single "← Back": returns to the Dashboard from the list, or from a screen the Dashboard deep-linked into. */
+  const exitDocumentsView = () => {
+    setPendingOnboardingItem(null);
+    setDocsView({ mode: 'list' });
+    setViewMode('dashboard');
+  };
+
+  /** Jumps from a Radar document row straight to that document's detail sheet in the Ledger tab. */
+  const openDocumentFromRadar = (doc: VaultDocument) => {
+    setActiveTab('vault');
+    setLegacyOpen(true);
+    openDocument(doc);
+  };
+
+  return (
+    <div className="min-h-screen bg-vault-base text-[#F3F4F6] font-sans pb-24 print:bg-white print:pb-0">
+      {isLocked && (
+        <LockScreen
+          hasPin={auth.hasPin}
+          onUnlocked={auth.unlock}
+          onSetupComplete={auth.completeSetup}
+          onSkipSetup={() => setSetupSkipped(true)}
+        />
+      )}
+
+      <ReloadPrompt />
+
+      {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
+
+      {!onboarding.hasSeenWelcome && <WelcomeModal />}
+
+      {/* Mobile-First Container */}
+      <div
+        inert={isLocked}
+        className="w-full max-w-md sm:max-w-lg mx-auto min-h-screen flex flex-col overflow-x-hidden bg-vault-base shadow-2xl print:min-h-0 print:bg-white print:shadow-none"
+      >
+        <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
+
+        <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
+          {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
+
+          {!showSettings && activeTab === 'vault' && !legacyOpen && <HouseholdView onOpenLegacy={() => setLegacyOpen(true)} />}
+
+          {!showSettings && activeTab === 'vault' && legacyOpen && (
+            <>
+              <button
+                type="button"
+                onClick={() => setLegacyOpen(false)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg p-2.5 text-sm font-medium text-gray-400 hover:text-gray-200 active:bg-zinc-800 touch-manipulation"
+              >
+                ← Household
+              </button>
+              {viewMode === 'dashboard' ? (
+                <DashboardView
+                  documents={documents}
+                  onSelectDocument={openDocument}
+                  onAddDocument={openOnboardingDocument}
+                  onBrowseAll={openAllDocs}
+                  onAddCashlessCard={openCashlessCardForm}
+                  onAddRecord={openAddRecord}
+                />
+              ) : (
+                <VaultView
+                  initialView={docsView}
+                  onCreated={() => {
+                    if (!pendingOnboardingItem) return;
+                    completeItem(pendingOnboardingItem.stageId, pendingOnboardingItem.itemId);
+                    setPendingOnboardingItem(null);
+                  }}
+                  onExit={exitDocumentsView}
+                />
+              )}
+            </>
+          )}
+
+          {!showSettings && activeTab === 'schedule' && <RadarView onOpenDocument={openDocumentFromRadar} />}
+
+          {!showSettings && activeTab === 'emergency' && (
+            <div className="space-y-6">
+              <EmergencyView />
+              <ContinuityView />
+            </div>
+          )}
+        </main>
+
+        <BottomNav
+          activeTab={activeTab}
+          onTabChange={(tab) => {
+            setShowSettings(false);
+            setActiveTab(tab);
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+export default App;

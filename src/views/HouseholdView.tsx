@@ -1,0 +1,265 @@
+import { useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Archive, Pencil, ShieldAlert } from 'lucide-react'
+import { db } from '../db'
+import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
+import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
+import { MemberAvatarStrip } from '../components/household/MemberAvatarStrip'
+import { AssetStrip } from '../components/household/AssetStrip'
+import { ShieldAccordion } from '../components/household/ShieldAccordion'
+import { RecordDrawer } from '../components/household/RecordDrawer'
+import { AddEntityModal } from '../components/household/AddEntityModal'
+import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
+
+interface HouseholdViewProps {
+  /** Opens the older flat document vault, which still holds everything saved before the household model. */
+  onOpenLegacy: () => void
+}
+
+type DrawerState = { record?: HouseholdRecord; defaults?: { ownerId: string; category?: HouseholdCategory; subType?: string } } | null
+type EntityModalState = { type: 'member'; existing?: HouseholdMember } | { type: 'asset'; existing?: HouseholdAsset } | null
+
+const LIFE_STAGE_LABEL = { minor: 'MINOR', transitioning_adult: 'NEARING 18', adult: 'ADULT' } as const
+
+function ScoreBar({ score }: { score: number }) {
+  const tone = scoreTone(score)
+  return (
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100}>
+      <div className={`h-full rounded-full ${tone.bar} transition-all`} style={{ width: `${score}%` }} />
+    </div>
+  )
+}
+
+export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
+  const members = useLiveQuery(() => db.household_members.toArray(), [])
+  const assets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const records = useLiveQuery(() => db.household_records.toArray(), [])
+  const [selectedId, setSelectedId] = useState<string | undefined>()
+  const [drawer, setDrawer] = useState<DrawerState>(null)
+  const [entityModal, setEntityModal] = useState<EntityModalState>(null)
+
+  const loaded = members !== undefined && assets !== undefined && records !== undefined
+  const memberList = useMemo(() => [...(members ?? [])].sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary))), [members])
+  const assetList = useMemo(() => assets ?? [], [assets])
+  const recordList = useMemo(() => records ?? [], [records])
+
+  const { reports, recordsByOwner } = useMemo(() => {
+    const byOwner = new Map<string, HouseholdRecord[]>()
+    for (const record of recordList) byOwner.set(record.ownerId, [...(byOwner.get(record.ownerId) ?? []), record])
+    const map = new Map<string, ReadinessReport>()
+    for (const member of memberList) map.set(member.id, auditMemberReadiness(member, byOwner.get(member.id) ?? []))
+    for (const asset of assetList) map.set(asset.id, auditAssetReadiness(asset, byOwner.get(asset.id) ?? []))
+    return { reports: map, recordsByOwner: byOwner }
+  }, [memberList, assetList, recordList])
+
+  if (!loaded) return <p className="py-8 text-center text-sm text-gray-500">Loading…</p>
+
+  const selectedMember = memberList.find((m) => m.id === selectedId)
+  const selectedAsset = assetList.find((a) => a.id === selectedId)
+  // Nothing (valid) selected: fall back to the primary member, else the first one.
+  const activeMember = selectedAsset ? undefined : (selectedMember ?? memberList[0])
+  const activeId = selectedAsset?.id ?? activeMember?.id
+  const report = activeId ? reports.get(activeId) : undefined
+  const entityRecords = (activeId && recordsByOwner.get(activeId)) || []
+  const kind: OwnerKind = selectedAsset ? selectedAsset.type : 'person'
+
+  const allReports = [...reports.values()]
+  const aggregate = allReports.length > 0 ? Math.round(allReports.reduce((sum, r) => sum + r.score, 0) / allReports.length) : 0
+  const totalCritical = allReports.reduce((sum, r) => sum + r.criticalGapsCount, 0)
+  const aggregateTone = scoreTone(aggregate)
+
+  const sections = sectionsFor(kind)
+  const sectionCategories = new Set(sections.flatMap((s) => s.categories))
+  // Records whose category doesn't suit this entity (e.g. a vehicle paper still filed under a person) stay visible here.
+  const unfiled = entityRecords.filter((r) => !sectionCategories.has(r.category))
+
+  const urgent = (report?.gaps ?? [])
+    .filter((g) => g.severity === 'critical' || (g.severity === 'warning' && /renew|expired/i.test(g.message)))
+    .sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'))
+
+  const gapsFor = (categories: HouseholdCategory[]) => (report?.gaps ?? []).filter((g) => categories.includes(g.category) && g.severity !== 'recommended')
+
+  const resolveGap = (gap: AuditGap) => {
+    if (!activeId) return
+    if (gap.subType === 'blood_group' && activeMember) return setEntityModal({ type: 'member', existing: activeMember })
+    const nomineeRecordId = gap.id.split(':nominee:')[1]
+    const existing =
+      entityRecords.find((r) => r.id === nomineeRecordId) ??
+      // Renewal / expiry gaps are about a record that is already on file: open it rather than adding a duplicate.
+      (/renew|expired|due/i.test(gap.message)
+        ? entityRecords.find((r) => r.subType === gap.subType || (gap.subType === 'insurance' && /insur/i.test(`${r.subType} ${r.title}`)))
+        : undefined)
+    if (existing) setDrawer({ record: existing })
+    else setDrawer({ defaults: { ownerId: activeId, category: gap.category, subType: gap.subType } })
+  }
+
+  const age = activeMember ? getAgeInYears(activeMember.dob) : null
+  const ageLabel = age === null ? 'AGE UNKNOWN' : `${Math.floor(age)}Y`
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Household Readiness</p>
+          <p className={`font-mono text-2xl font-black ${aggregateTone.text}`}>{aggregate}%</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span
+            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-bold ${
+              totalCritical > 0 ? 'border-rose-500/40 bg-rose-950/40 text-rose-400' : 'border-emerald-500/40 bg-emerald-950/40 text-emerald-400'
+            }`}
+          >
+            {totalCritical > 0 ? `${totalCritical} CRITICAL GAP${totalCritical === 1 ? '' : 'S'}` : 'NO CRITICAL GAPS'}
+          </span>
+          <span className="font-mono text-[10px] text-zinc-500">
+            {memberList.length} member{memberList.length === 1 ? '' : 's'} · {assetList.length} asset{assetList.length === 1 ? '' : 's'}
+          </span>
+        </div>
+      </div>
+
+      <MemberAvatarStrip
+        members={memberList}
+        reports={reports}
+        selectedId={activeId}
+        onSelect={setSelectedId}
+        onAdd={() => setEntityModal({ type: 'member' })}
+      />
+      <AssetStrip assets={assetList} reports={reports} selectedId={activeId} onSelect={setSelectedId} onAdd={() => setEntityModal({ type: 'asset' })} />
+
+      {activeId && report && (
+        <>
+          <section className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold text-zinc-100">{activeMember?.name ?? selectedAsset?.name}</h2>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  {activeMember ? ROLE_LABELS[activeMember.role] : selectedAsset?.type}
+                  {selectedAsset?.identifier ? ` · ${selectedAsset.identifier}` : ''}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {activeMember && (
+                  <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-300">
+                    {LIFE_STAGE_LABEL[report.lifeStage]} · {ageLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label="Edit details"
+                  onClick={() => setEntityModal(activeMember ? { type: 'member', existing: activeMember } : { type: 'asset', existing: selectedAsset })}
+                  className="rounded-lg p-2.5 text-zinc-400 hover:text-zinc-100 active:bg-zinc-800 touch-manipulation"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between font-mono text-[11px]">
+                <span className="text-zinc-500">
+                  SHIELDS {report.activeShields}/{report.totalShields}
+                </span>
+                <span className={`font-bold ${scoreTone(report.score).text}`}>{report.score}%</span>
+              </div>
+              <ScoreBar score={report.score} />
+            </div>
+
+            {urgent.length > 0 && (
+              <div className="space-y-2 rounded border border-rose-500/40 bg-rose-950/30 p-2.5" role="alert">
+                <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-rose-400">
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  {urgent.length} urgent
+                </p>
+                {urgent.slice(0, 3).map((gap) => (
+                  <div key={gap.id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-xs text-rose-200">{gap.message}</span>
+                    <button
+                      type="button"
+                      onClick={() => resolveGap(gap)}
+                      className="shrink-0 rounded border border-rose-400 bg-rose-900/40 px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide text-rose-200 active:bg-rose-800/60 touch-manipulation"
+                    >
+                      {gap.actionLabel}
+                    </button>
+                  </div>
+                ))}
+                {urgent.length > 3 && <p className="font-mono text-[10px] text-rose-300">+{urgent.length - 3} more below</p>}
+              </div>
+            )}
+          </section>
+
+          <div className="space-y-2">
+            {sections.map((section) => (
+              <ShieldAccordion
+                // Re-mount when switching entity so each starts open/closed according to its own gaps.
+                key={`${activeId}:${section.id}`}
+                title={section.title}
+                records={entityRecords.filter((r) => section.categories.includes(r.category))}
+                gaps={gapsFor(section.categories)}
+                summary={
+                  section.id === 'health' && activeMember ? (
+                    <div className="flex items-center justify-between rounded border border-zinc-800 bg-black/40 px-2.5 py-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Blood Group</span>
+                      <span
+                        className={`font-mono text-sm font-bold ${
+                          activeMember.bloodGroup && activeMember.bloodGroup !== 'UNKNOWN' ? 'text-rose-400' : 'text-zinc-500'
+                        }`}
+                      >
+                        {activeMember.bloodGroup && activeMember.bloodGroup !== 'UNKNOWN' ? activeMember.bloodGroup : 'NOT DOCUMENTED'}
+                      </span>
+                    </div>
+                  ) : undefined
+                }
+                onAdd={() => setDrawer({ defaults: { ownerId: activeId, category: section.categories[0] } })}
+                onOpenRecord={(record) => setDrawer({ record })}
+              />
+            ))}
+            {unfiled.length > 0 && (
+              <ShieldAccordion
+                key={`${activeId}:unfiled`}
+                title="Unassigned Papers"
+                records={unfiled}
+                gaps={[]}
+                hint="These belong to a vehicle or property — open one and change its Owner."
+                onOpenRecord={(record) => setDrawer({ record })}
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      {!activeId && <p className="py-8 text-center text-sm text-gray-500">No household members yet.</p>}
+
+      <button
+        type="button"
+        onClick={onOpenLegacy}
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded border border-zinc-800 font-mono text-[11px] uppercase tracking-wider text-zinc-500 hover:text-zinc-300 touch-manipulation"
+      >
+        <Archive className="h-3.5 w-3.5" /> Open legacy document vault
+      </button>
+
+      {drawer && <RecordDrawer record={drawer.record} defaults={drawer.defaults} members={memberList} assets={assetList} onClose={() => setDrawer(null)} />}
+      {entityModal?.type === 'member' && (
+        <AddEntityModal
+          type="member"
+          existing={entityModal.existing}
+          onSaved={(id) => {
+            setSelectedId(id)
+            setEntityModal(null)
+          }}
+          onClose={() => setEntityModal(null)}
+        />
+      )}
+      {entityModal?.type === 'asset' && (
+        <AddEntityModal
+          type="asset"
+          existing={entityModal.existing}
+          onSaved={(id) => {
+            setSelectedId(id)
+            setEntityModal(null)
+          }}
+          onClose={() => setEntityModal(null)}
+        />
+      )}
+    </div>
+  )
+}
