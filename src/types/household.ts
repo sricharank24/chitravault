@@ -48,6 +48,8 @@ export interface HouseholdRecord {
   nomineeName?: string
   notes?: string
   attachmentId?: string
+  /** Document-specific extras with no column of their own: nameOnDoc, linkedMobile, fatherName, placeOfIssue, issueDate, ifsc. */
+  details?: Record<string, string>
   /** Photos / PDFs uploaded against this record, stored on the record itself (not indexed). */
   attachments?: Blob[]
   legacyDocumentId?: string // pointer to legacy document row if migrated
