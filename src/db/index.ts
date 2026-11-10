@@ -215,7 +215,7 @@ class ChitravaultDB extends Dexie {
 
   constructor() {
     // Preview/sandbox build: a separate database from production's 'chitravault', so this branch never reads or writes live data.
-    super('KoshDB_Household_Preview')
+    super('chitravault')
 
     this.version(1).stores({
       documents:

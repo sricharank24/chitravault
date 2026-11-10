@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'robots.txt'],
       manifest: {
-        id: 'kosh-preview',
-        name: 'Kosh (Preview)',
-        short_name: 'Kosh (Preview)',
+        id: 'chitravault',
+        name: 'Kosh',
+        short_name: 'Kosh',
         description: '100% offline, air-gapped sovereign household ledger and continuity vault.',
         // Amber-tinted so the preview's status bar / splash differs from the production install.
         theme_color: '#2a1d06',
