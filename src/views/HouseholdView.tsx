@@ -229,14 +229,6 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
 
       {!activeId && <p className="py-8 text-center text-sm text-gray-500">No household members yet.</p>}
 
-      <button
-        type="button"
-        onClick={onOpenLegacy}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded border border-zinc-800 font-mono text-[11px] uppercase tracking-wider text-zinc-500 hover:text-zinc-300 touch-manipulation"
-      >
-        <Archive className="h-3.5 w-3.5" /> Open legacy document vault
-      </button>
-
       {drawer && <RecordDrawer record={drawer.record} defaults={drawer.defaults} members={memberList} assets={assetList} onClose={() => setDrawer(null)} />}
       {entityModal?.type === 'member' && (
         <AddEntityModal
