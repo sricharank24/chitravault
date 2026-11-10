@@ -128,7 +128,7 @@ export const App: React.FC = () => {
         <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
 
-          {!showSettings && activeTab === 'vault' && !legacyOpen && <HouseholdView onOpenLegacy={() => setLegacyOpen(true)} />}
+          {!showSettings && activeTab === 'vault' && !legacyOpen && <HouseholdView />}
 
           {!showSettings && activeTab === 'vault' && legacyOpen && (
             <>

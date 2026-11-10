@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Trash2, X } from 'lucide-react';
+import { BookUser, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
-import { ActionButton } from '../ui/ActionButton';
 import { AttachmentField } from '../attachments/AttachmentField';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
-import { getAttachments } from '../../utils/attachments';
-import { CATEGORY_LABELS, categoriesForOwner, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
+import { getAttachments, useObjectUrls } from '../../utils/attachments';
+import { ExpiryBadge } from '../documents/ExpiryBadge';
+import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
+import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocrWorker';
+import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
+import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
+import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
   /** Present when viewing / editing an existing record. */
@@ -17,33 +21,318 @@ interface RecordDrawerProps {
   defaults?: { ownerId: string; category?: HouseholdCategory; subType?: string };
   members: HouseholdMember[];
   assets: HouseholdAsset[];
+  /** The member whose page the record was opened from: their own TPA id is highlighted on a floater policy. */
+  viewerId?: string;
   onClose: () => void;
 }
 
-const inputClass =
-  'w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none';
-const labelClass = 'text-xs font-medium text-zinc-400';
+type Variant = 'aadhaar' | 'pan' | 'passport' | 'bank_account' | 'insurance' | 'generic';
 
-/** Bottom sheet for adding, viewing, editing, re-assigning and deleting a household record. Writes straight to IndexedDB; the live queries refresh the screen. */
-export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, onClose }) => {
-  const isEditing = record !== undefined;
+const INSURANCE_SUBTYPES = ['mediclaim', 'term_life', 'employer_life', 'cashless_card', 'insurance', 'vehicle_insurance', 'motor_insurance'];
+
+function variantOf(subType: string): Variant {
+  if (subType === 'aadhaar' || subType === 'pan' || subType === 'passport') return subType;
+  if (subType === 'savings_account') return 'bank_account';
+  return INSURANCE_SUBTYPES.includes(subType) ? 'insurance' : 'generic';
+}
+
+/** Term / life cover (as opposed to a health or vehicle policy): it carries the extra sum assured, premium and term fields. */
+const isLifePolicy = (variant: Variant, category: HouseholdCategory, subType: string) =>
+  variant === 'insurance' && (category === 'life' || subType === 'term_life' || subType === 'employer_life');
+
+/** A health policy (as opposed to life or vehicle cover): it carries plan type, covered members, sum insured and TPA. */
+const isHealthPolicy = (variant: Variant, category: HouseholdCategory) => variant === 'insurance' && category === 'health';
+
+type PlanType = 'floater' | 'individual';
+
+interface VariantStyle {
+  /** 4px accent edge on the strip's left. */
+  edge: string;
+  /** Icon tile: luminous icon on a faint tint of the same colour. */
+  icon: string;
+  /** The bold tag in the strip. */
+  tag: string;
+  tagText: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  /** Save-button colour. */
+  button: string;
+}
+
+const STYLES: Record<Variant, VariantStyle> = {
+  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'bg-amber-500 text-zinc-950 hover:bg-amber-400' },
+  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'bg-cyan-400 text-zinc-950 hover:bg-cyan-300' },
+  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'bg-yellow-400 text-zinc-950 hover:bg-yellow-300' },
+  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'bg-blue-500 text-white hover:bg-blue-400' },
+  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' },
+  generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400' },
+};
+
+const BANKS = [
+  { pill: 'HDFC', name: 'HDFC Bank' },
+  { pill: 'ICICI', name: 'ICICI Bank' },
+  { pill: 'SBI', name: 'SBI' },
+  { pill: 'Axis', name: 'Axis Bank' },
+  { pill: 'Kotak', name: 'Kotak Mahindra Bank' },
+];
+
+const input =
+  'h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-amber-500 focus:outline-none';
+const label = 'text-xs font-medium text-zinc-400';
+
+const digits = (value: string, max: number) => value.replace(/\D/g, '').slice(0, max);
+const formatAadhaar = (value: string) => (digits(value, 12).match(/.{1,4}/g) ?? []).join(' ');
+
+/** Applies the per-document input rules (grouping, casing, length) as the user types. */
+function formatNumber(variant: Variant, raw: string): string {
+  switch (variant) {
+    case 'aadhaar':
+      return formatAadhaar(raw);
+    case 'pan':
+      return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    case 'passport':
+      return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    case 'bank_account':
+      return digits(raw, 18);
+    default:
+      return raw;
+  }
+}
+
+type Details = NonNullable<HouseholdRecord['details']>;
+
+/** The text-valued entries of a record's details (everything except list values such as covered_members). */
+function textDetails(details: HouseholdRecord['details']): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(details ?? {})) if (typeof value === 'string') out[key] = value;
+  return out;
+}
+
+/** Ids of the members a health policy covers, tolerating records that never had the field. */
+function coveredIdsOf(details: HouseholdRecord['details']): string[] {
+  const value = (details ?? {}).covered_members;
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+const isIndividualPlanOf = (record: HouseholdRecord) => record.details?.plan_type === 'individual';
+
+/** Each covered member's own TPA / beneficiary id on a floater policy (member id → id). */
+function memberTpaIdsOf(details: HouseholdRecord['details']): Record<string, string> {
+  const value = (details ?? {}).member_tpa_ids;
+  const out: Record<string, string> = {};
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [id, tpaId] of Object.entries(value)) if (typeof tpaId === 'string' && tpaId.trim()) out[id] = tpaId.trim();
+  }
+  return out;
+}
+
+const subTypeLabel = (subType: string) => {
+  for (const options of Object.values(SUBTYPES)) {
+    const match = options.find((o) => o.value === subType);
+    if (match) return match.label;
+  }
+  return subType.replace(/_/g, ' ');
+};
+
+/** The record's default title, so nobody has to type "Aadhaar - Asha" by hand. */
+function autoTitle(variant: Variant, subType: string, institution: string, ownerName: string): string {
+  const who = ownerName.trim();
+  const suffix = who ? ` - ${who}` : '';
+  const org = institution.trim();
+  switch (variant) {
+    case 'aadhaar':
+      return `Aadhaar${suffix}`;
+    case 'pan':
+      return `PAN${suffix}`;
+    case 'passport':
+      return `Passport${suffix}`;
+    case 'bank_account':
+      return `${org ? `${org} ` : ''}Account${suffix}`;
+    case 'insurance':
+      return `${org ? `${org} ` : ''}Insurance${suffix}`;
+    default:
+      return `${subTypeLabel(subType)}${suffix}`;
+  }
+}
+
+/** Numeric input with a fixed ₹ prefix, matching the +91 mobile field. */
+function RupeeInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return (
+    <div className="flex">
+      <span className="flex h-12 items-center rounded-l-lg border border-r-0 border-zinc-800 bg-zinc-900 px-3 font-mono text-base text-zinc-300">₹</span>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${input} rounded-l-none font-mono`}
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
+
+function Field({ id, text, children, hint }: { id: string; text: string; children: React.ReactNode; hint?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className={label}>
+        {text}
+      </label>
+      {children}
+      {hint}
+    </div>
+  );
+}
+
+interface EditFormProps {
+  record?: HouseholdRecord;
+  defaults?: RecordDrawerProps['defaults'];
+  members: HouseholdMember[];
+  assets: HouseholdAsset[];
+  /** Cancel / close: back to the detail sheet for an existing record, or out of the drawer for a new one. */
+  onCancel: () => void;
+  onSaved: (saved: HouseholdRecord) => void;
+  onDeleted: () => void;
+}
+
+/** The identity strip: neutral surface, 4px accent edge, icon tile, short title (never truncated) and the right-hand actions. */
+function DrawerHeader({ variant, title, subtitle, children }: { variant: Variant; title: string; subtitle: string; children: React.ReactNode }) {
+  const style = STYLES[variant];
+  return (
+    <div className={`flex h-14 shrink-0 items-center gap-2.5 border border-l-4 border-zinc-800 bg-zinc-900/95 px-3 ${style.edge}`}>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${style.icon}`}>
+        <style.Icon className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block whitespace-nowrap text-sm font-bold leading-tight ${style.tag}`}>{title}</span>
+        <span className="block truncate text-[10px] font-medium text-zinc-400">{subtitle}</span>
+      </span>
+      <div className="flex shrink-0 items-center gap-1">{children}</div>
+    </div>
+  );
+}
+
+const CLOSE_BUTTON = 'shrink-0 rounded-lg p-2.5 text-zinc-400 hover:bg-zinc-800 hover:text-white touch-manipulation';
+
+function headerTitleFor(variant: Variant, subType: string): string {
+  return STYLES[variant].tagText || subTypeLabel(subType);
+}
+
+function headerSubtitleFor(variant: Variant, institution: string, category: HouseholdCategory): string {
+  if (variant === 'aadhaar' || variant === 'pan' || variant === 'passport') return 'Government of India';
+  if (variant === 'bank_account' || variant === 'insurance') {
+    return institution.trim() || (variant === 'bank_account' ? 'Choose a bank' : 'Enter the insurer');
+  }
+  return CATEGORY_LABELS[category];
+}
+
+/**
+ * Add / edit form for a household record. Each document type gets only the fields that belong to it;
+ * fields a type doesn't show are left exactly as they were on the stored record.
+ */
+const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, onCancel, onSaved, onDeleted }) => {
+  const isExisting = record !== undefined;
   const firstOwner = defaults?.ownerId ?? record?.ownerId ?? members[0]?.id ?? '';
+  const ownerNameOf = (id: string) => members.find((m) => m.id === id)?.name ?? assets.find((a) => a.id === id)?.name ?? '';
+
+  const initialCategory: HouseholdCategory =
+    record?.category ?? defaults?.category ?? categoriesForOwner(ownerKindOfId(firstOwner, members, assets))[0];
+  const initialSubType = record?.subType ?? defaults?.subType ?? SUBTYPES[initialCategory][0].value;
+  const initialVariant = variantOf(initialSubType);
+  const details = textDetails(record?.details);
 
   const [ownerId, setOwnerId] = useState(record?.ownerId ?? firstOwner);
-  const [category, setCategory] = useState<HouseholdCategory>(
-    record?.category ?? defaults?.category ?? categoriesForOwner(ownerKindOfId(firstOwner, members, assets))[0],
-  );
-  const [subType, setSubType] = useState(record?.subType ?? defaults?.subType ?? SUBTYPES[category][0].value);
-  const [title, setTitle] = useState(record?.title ?? '');
-  const [institution, setInstitution] = useState(record?.institutionOrIssuer ?? '');
-  const [number, setNumber] = useState(record?.accountOrPolicyNumber ?? '');
+  const [category, setCategory] = useState<HouseholdCategory>(initialCategory);
+  const [subType, setSubType] = useState(initialSubType);
+  const [number, setNumber] = useState(formatNumber(initialVariant, record?.accountOrPolicyNumber ?? ''));
+  const [nameOnDoc, setNameOnDoc] = useState(details.nameOnDoc ?? ownerNameOf(record?.ownerId ?? firstOwner));
+  const [nameTouched, setNameTouched] = useState(Boolean(details.nameOnDoc));
+  const [mobile, setMobile] = useState(digits(details.linkedMobile ?? '', 10));
+  const [fatherName, setFatherName] = useState(details.fatherName ?? '');
+  const [placeOfIssue, setPlaceOfIssue] = useState(details.placeOfIssue ?? '');
+  const [issueDate, setIssueDate] = useState(details.issueDate ?? '');
   const [expiry, setExpiry] = useState(record?.expiryDate ?? '');
-  const [nomineeStatus, setNomineeStatus] = useState<NomineeStatus | ''>(record?.nomineeStatus ?? '');
+  const [institution, setInstitution] = useState(record?.institutionOrIssuer ?? '');
+  // "Other" shows a free-text bank name; it is on when the stored bank isn't one of the quick pills, or the user picked it.
+  const [bankOther, setBankOther] = useState(() => Boolean(record?.institutionOrIssuer) && !BANKS.some((b) => b.name === record?.institutionOrIssuer));
+  const [ifsc, setIfsc] = useState(details.ifsc ?? '');
   const [nomineeName, setNomineeName] = useState(record?.nomineeName ?? '');
+  const [planType, setPlanType] = useState<PlanType>(details.plan_type === 'individual' ? 'individual' : 'floater');
+  const [covered, setCovered] = useState<string[]>(() => {
+    const stored = coveredIdsOf(record?.details);
+    return stored.length > 0 ? stored : [record?.ownerId ?? firstOwner];
+  });
+  // Until the user picks members, the covered member simply follows the owner.
+  const [coveredTouched, setCoveredTouched] = useState(coveredIdsOf(record?.details).length > 0);
+  const [memberTpaIds, setMemberTpaIds] = useState<Record<string, string>>(() => memberTpaIdsOf(record?.details));
+  const [sumInsured, setSumInsured] = useState(digits(details.sum_insured ?? '', 12));
+  const [tpa, setTpa] = useState(details.tpa ?? '');
+  const [tollFree, setTollFree] = useState(details.toll_free ?? '');
+  const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
+  const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
+  const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
+  const [nomineeStatus, setNomineeStatus] = useState<NomineeStatus | ''>(record?.nomineeStatus ?? '');
+  const [title, setTitle] = useState(() =>
+    record && record.title !== autoTitle(initialVariant, record.subType, record.institutionOrIssuer ?? '', ownerNameOf(record.ownerId)) ? record.title : '',
+  );
   const [notes, setNotes] = useState(record?.notes ?? '');
   const [attachments, setAttachments] = useState<Blob[]>(record?.attachments ?? []);
+  // Reading the card photo on-device: idle → scanning → detected (number filled, or already matching) | suggest (differs from what was typed).
+  const [scan, setScan] = useState<{ state: 'idle' | 'scanning' | 'detected' | 'suggest'; progress: number; value?: string }>({
+    state: 'idle',
+    progress: 0,
+  });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const variant = variantOf(subType);
+  const style = STYLES[variant];
+  const ownerName = ownerNameOf(ownerId);
+
+  // Latest values for the async scan callback, which would otherwise see stale state.
+  const latest = useRef({ variant, number });
+  useEffect(() => {
+    latest.current = { variant, number };
+  });
+  const scanId = useRef(0);
+  const scanVariant = variant === 'aadhaar' || variant === 'pan';
+
+  // Release the OCR worker's memory when the form goes away.
+  useEffect(() => () => disposeOcrWorker(), []);
+
+  const runScan = async (file: File, kind: 'aadhaar' | 'pan') => {
+    const id = ++scanId.current;
+    setScan({ state: 'scanning', progress: 0 });
+    try {
+      const result = await scanIdImage(file, (progress) =>
+        setScan((prev) => (prev.state === 'scanning' ? { ...prev, progress } : prev)),
+      );
+      // The user may have moved on (changed document type, or scanned another photo) while this ran.
+      if (id !== scanId.current || latest.current.variant !== kind) return;
+      const found = kind === 'aadhaar' ? result.aadhaar : result.pan;
+      if (!found) return setScan({ state: 'idle', progress: 0 }); // no match: stay quiet, they can type it
+      const typed = latest.current.number;
+      if (!typed) {
+        setNumber(found);
+        setScan({ state: 'detected', progress: 1, value: found });
+      } else if (typed.replace(/\s+/g, '') === found.replace(/\s+/g, '')) {
+        setScan({ state: 'detected', progress: 1, value: found });
+      } else {
+        // Never overwrite what the user typed: offer the detected number instead.
+        setScan({ state: 'suggest', progress: 1, value: found });
+      }
+    } catch {
+      if (id === scanId.current) setScan({ state: 'idle', progress: 0 }); // OCR trouble is not the user's problem
+    }
+  };
+
+  const handleAttachmentsAdded = (blobs: Blob[], firstImage?: File) => {
+    setAttachments((prev) => [...prev, ...blobs]);
+    // Only photos (jpeg / png / webp) are read; PDFs and other types are skipped without comment.
+    if ((variant === 'aadhaar' || variant === 'pan') && firstImage && isScannableImage(firstImage)) void runScan(firstImage, variant);
+  };
+  const ownerKind = ownerKindOfId(ownerId, members, assets);
 
   const legacyDoc = useLiveQuery(
     async () => (record?.legacyDocumentId ? ((await db.documents.get(Number(record.legacyDocumentId))) ?? null) : null),
@@ -52,54 +341,156 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
   );
   const legacyAttachments = legacyDoc ? getAttachments(legacyDoc) : [];
 
-  const categories = categoriesForOwner(ownerKindOfId(ownerId, members, assets));
-  // A record may already carry a category / subType outside the lists (e.g. migrated ones); keep it selectable so nothing is lost.
-  const categoryOptions = categories.includes(category) ? categories : [category, ...categories];
-  const subTypeOptions = SUBTYPES[category].some((s) => s.value === subType)
-    ? SUBTYPES[category]
-    : [{ value: subType, label: subType.replace(/_/g, ' ') }, ...SUBTYPES[category]];
+  // Type choices for this owner, grouped by category. A record's current type is always kept selectable so nothing is lost.
+  const allowedCategories = categoriesForOwner(ownerKind);
+  const groups = allowedCategories.map((c) => ({ category: c, options: SUBTYPES[c] }));
+  const currentListed = groups.some((g) => g.options.some((o) => o.value === subType));
 
-  const changeCategory = (next: HouseholdCategory) => {
-    setCategory(next);
-    if (!SUBTYPES[next].some((s) => s.value === subType)) setSubType(SUBTYPES[next][0].value);
+  const categoryOfSubType = (value: string, fallback: HouseholdCategory): HouseholdCategory =>
+    allowedCategories.find((c) => SUBTYPES[c].some((o) => o.value === value)) ?? fallback;
+
+  const changeSubType = (value: string) => {
+    scanId.current++; // a scan still running for the old document type is discarded
+    setScan({ state: 'idle', progress: 0 });
+    setSubType(value);
+    setCategory(categoryOfSubType(value, category));
+    setNumber((prev) => formatNumber(variantOf(value), prev));
   };
 
   const changeOwner = (next: string) => {
     setOwnerId(next);
+    if (!nameTouched) setNameOnDoc(ownerNameOf(next));
+    if (!coveredTouched) setCovered([next]);
     const allowed = categoriesForOwner(ownerKindOfId(next, members, assets));
-    if (!allowed.includes(category)) changeCategory(allowed[0]);
+    if (!allowed.some((c) => SUBTYPES[c].some((o) => o.value === subType))) {
+      const first = SUBTYPES[allowed[0]][0].value;
+      setSubType(first);
+      setCategory(allowed[0]);
+      setNumber((prev) => formatNumber(variantOf(first), prev));
+    }
+  };
+
+  const passportWarning = (() => {
+    if (variant !== 'passport' || !expiry) return null;
+    if (expiry < todayIso()) return { text: 'This passport has expired — renew it.', tone: 'text-rose-400' };
+    if (expiry <= addMonthsIso(todayIso(), 9)) return { text: 'Expires within 9 months — renewal window is open.', tone: 'text-amber-400' };
+    return null;
+  })();
+
+  const validate = (): string | null => {
+    if (variant === 'aadhaar' && number && digits(number, 12).length !== 12) return 'Aadhaar must be 12 digits.';
+    if (variant === 'aadhaar' && mobile && mobile.length !== 10) return 'Mobile number must be 10 digits.';
+    if (variant === 'pan' && number && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(number)) return 'PAN looks like ABCDE1234F.';
+    if (variant === 'bank_account' && ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return 'IFSC looks like HDFC0001234.';
+    return null;
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const finalTitle = title.trim() || SUBTYPES[category].find((s) => s.value === subType)?.label || '';
-    if (!finalTitle) {
-      setError('Add a title.');
+    const problem = validate();
+    if (problem) {
+      setError(problem);
       return;
     }
     setIsSaving(true);
     setError(null);
     try {
       const now = new Date().toISOString();
+      const nextDetails: Details = { ...record?.details };
+      const setDetail = (key: string, value: string) => {
+        if (value.trim()) nextDetails[key] = value.trim();
+        else delete nextDetails[key];
+      };
+
+      // Start from the stored record and change only what this document type shows.
       const saved: HouseholdRecord = {
         ...record,
         id: record?.id ?? newId('rec'),
         ownerId,
         category,
         subType,
-        title: finalTitle,
-        institutionOrIssuer: institution.trim() || undefined,
-        accountOrPolicyNumber: number.trim() || undefined,
-        expiryDate: expiry || undefined,
-        nomineeStatus: nomineeStatus || undefined,
-        nomineeName: nomineeStatus === 'registered' ? nomineeName.trim() || undefined : undefined,
-        notes: notes.trim() || undefined,
-        attachments: attachments.length > 0 ? attachments : undefined,
+        title: '',
         createdAt: record?.createdAt ?? now,
         updatedAt: now,
       };
+
+      if (variant === 'aadhaar') {
+        saved.accountOrPolicyNumber = number || undefined;
+        setDetail('nameOnDoc', nameOnDoc);
+        setDetail('linkedMobile', mobile);
+      } else if (variant === 'pan') {
+        saved.accountOrPolicyNumber = number || undefined;
+        setDetail('nameOnDoc', nameOnDoc);
+        setDetail('fatherName', fatherName);
+      } else if (variant === 'passport') {
+        saved.accountOrPolicyNumber = number || undefined;
+        saved.expiryDate = expiry || undefined;
+        setDetail('placeOfIssue', placeOfIssue);
+        setDetail('issueDate', issueDate);
+      } else if (variant === 'bank_account') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number || undefined;
+        setDetail('ifsc', ifsc);
+      } else if (variant === 'insurance') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        saved.expiryDate = expiry || undefined;
+        setDetail('toll_free', tollFree);
+        if (isLifePolicy(variant, category, subType)) {
+          setDetail('sum_assured', sumAssured);
+          setDetail('annual_premium', annualPremium);
+          setDetail('policy_term', policyTerm);
+        }
+        if (isHealthPolicy(variant, category)) {
+          nextDetails.plan_type = planType;
+          setDetail('sum_insured', sumInsured);
+          setDetail('tpa', tpa);
+          // Only people who still exist: a deleted member's id shouldn't linger in the policy.
+          const ids = covered.filter((id) => members.some((m) => m.id === id));
+          if (ids.length > 0) nextDetails.covered_members = planType === 'individual' ? ids.slice(0, 1) : ids;
+          else delete nextDetails.covered_members;
+          // Per-member ids only make sense for a floater, and only for members still on the policy.
+          const tpaIds: Record<string, string> = {};
+          if (planType === 'floater') {
+            for (const id of ids) if (memberTpaIds[id]?.trim()) tpaIds[id] = memberTpaIds[id].trim();
+          }
+          if (Object.keys(tpaIds).length > 0) nextDetails.member_tpa_ids = tpaIds;
+          else delete nextDetails.member_tpa_ids;
+        }
+      } else {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        saved.expiryDate = expiry || undefined;
+      }
+
+      if (variant === 'bank_account' || variant === 'insurance') {
+        // Nominee is typed (or picked) as a name: naming one marks it registered; clearing it removes a stale "registered".
+        const name = nomineeName.trim();
+        saved.nomineeName = name || undefined;
+        saved.nomineeStatus = name ? 'registered' : record?.nomineeStatus === 'registered' ? undefined : record?.nomineeStatus;
+      } else if (variant === 'generic') {
+        saved.nomineeStatus = nomineeStatus || undefined;
+        saved.nomineeName = nomineeStatus === 'registered' ? nomineeName.trim() || undefined : undefined;
+      }
+
+      // Keep a hand-written title; otherwise (new record, or one that was auto-titled) regenerate it from the current values.
+      const originalAuto = record
+        ? autoTitle(variantOf(record.subType), record.subType, record.institutionOrIssuer ?? '', ownerNameOf(record.ownerId))
+        : '';
+      const generated = autoTitle(variant, subType, saved.institutionOrIssuer ?? '', ownerName);
+      saved.title =
+        variant === 'generic' && title.trim()
+          ? title.trim()
+          : record && record.title !== originalAuto && variant !== 'generic'
+            ? record.title
+            : generated;
+
+      saved.notes = notes.trim() || undefined;
+      saved.attachments = attachments.length > 0 ? attachments : undefined;
+      saved.details = Object.keys(nextDetails).length > 0 ? nextDetails : undefined;
+
       await db.household_records.put(saved);
-      onClose();
+      onSaved(saved);
     } catch {
       setError('Could not save. Please try again.');
       setIsSaving(false);
@@ -109,177 +500,967 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
   const handleDelete = async () => {
     if (!record || !window.confirm(`Delete "${record.title}"? This cannot be undone.`)) return;
     await db.household_records.delete(record.id);
-    onClose();
+    onDeleted();
   };
 
   const owners = [
-    ...members.map((m) => ({ id: m.id, label: `${m.name} (member)` })),
-    ...assets.map((a) => ({ id: a.id, label: `${a.name} (${a.type})` })),
+    ...members.map((m) => ({ id: m.id, text: `${m.name} (member)` })),
+    ...assets.map((a) => ({ id: a.id, text: `${a.name} (${a.type})` })),
   ];
+  // A record whose owner was removed keeps its (now unknown) owner until the user picks a new one.
+  if (!owners.some((o) => o.id === ownerId)) owners.unshift({ id: ownerId, text: 'Unassigned' });
+
+  const nomineeField = (
+    <>
+      <Field id="rd-nominee" text="Nominee">
+        <input
+          id="rd-nominee"
+          list="rd-nominee-members"
+          value={nomineeName}
+          onChange={(e) => setNomineeName(e.target.value)}
+          className={input}
+          placeholder="Type a name or pick a family member"
+        />
+      </Field>
+      <datalist id="rd-nominee-members">
+        {members.map((m) => (
+          <option key={m.id} value={m.name} />
+        ))}
+      </datalist>
+    </>
+  );
+
+  return (
+    <form onSubmit={handleSubmit} className="flex max-h-[92vh] w-full flex-col overflow-hidden">
+      <DrawerHeader variant={variant} title={headerTitleFor(variant, subType)} subtitle={headerSubtitleFor(variant, institution, category)}>
+        <button type="button" onClick={onCancel} aria-label={isExisting ? 'Cancel edit' : 'Close'} className={CLOSE_BUTTON}>
+          <X className="h-4 w-4" />
+        </button>
+      </DrawerHeader>
+
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+          {error && (
+            <p role="alert" className="rounded border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-sm text-rose-400">
+              {error}
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="rd-owner" text="Owner">
+              <select id="rd-owner" value={ownerId} onChange={(e) => changeOwner(e.target.value)} className={input}>
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id} className="bg-zinc-900">
+                    {o.text}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="rd-type" text="Document">
+              <select id="rd-type" value={subType} onChange={(e) => changeSubType(e.target.value)} className={input}>
+                {!currentListed && (
+                  <option value={subType} className="bg-zinc-900">
+                    {subTypeLabel(subType)}
+                  </option>
+                )}
+                {groups.map((g) => (
+                  <optgroup key={g.category} label={CATEGORY_LABELS[g.category]}>
+                    {g.options.map((o) => (
+                      <option key={o.value} value={o.value} className="bg-zinc-900">
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {scanVariant && (
+            <div className="flex flex-col gap-2">
+              <AttachmentField
+                attachments={attachments}
+                onAdd={handleAttachmentsAdded}
+                onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
+                hint="Add a photo of the card: it is read on this device (nothing is uploaded) to fill in the number."
+              />
+              {scan.state === 'scanning' && (
+                <p role="status" className="flex items-center gap-2 font-mono text-xs text-zinc-300">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Scanning card details… {Math.round(scan.progress * 100)}%
+                </p>
+              )}
+              {scan.state === 'detected' && (
+                <span
+                  role="status"
+                  className="flex w-fit items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-300"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" /> Card number detected
+                </span>
+              )}
+              {scan.state === 'suggest' && scan.value && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNumber(scan.value ?? '');
+                    setScan({ state: 'detected', progress: 1, value: scan.value });
+                  }}
+                  className="flex min-h-11 w-fit items-center rounded-md border border-amber-500/50 bg-amber-950/30 px-3 py-1.5 font-mono text-xs font-bold text-amber-300 touch-manipulation"
+                >
+                  Detected: {scan.value} · Tap to use
+                </button>
+              )}
+            </div>
+          )}
+
+          {(() => {
+            switch (variant) {
+              case 'aadhaar':
+                return (
+                  <>
+                    <Field id="rd-number" text="Aadhaar Number">
+                      <input
+                        id="rd-number"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={14}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('aadhaar', e.target.value))}
+                        className={`${input} font-mono tracking-wider`}
+                        placeholder="1234 5678 9012"
+                      />
+                    </Field>
+                    <Field id="rd-name" text="Full Name on Aadhaar">
+                      <input
+                        id="rd-name"
+                        value={nameOnDoc}
+                        onChange={(e) => {
+                          setNameOnDoc(e.target.value);
+                          setNameTouched(true);
+                        }}
+                        className={input}
+                      />
+                    </Field>
+                    <Field id="rd-mobile" text="Linked Mobile Number">
+                      <div className="flex">
+                        <span className="flex h-12 items-center rounded-l-lg border border-r-0 border-zinc-800 bg-zinc-900 px-3 font-mono text-base text-zinc-300">+91</span>
+                        <input
+                          id="rd-mobile"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
+                          value={mobile}
+                          onChange={(e) => setMobile(digits(e.target.value, 10))}
+                          className={`${input} rounded-l-none font-mono`}
+                          placeholder="10-digit number"
+                        />
+                      </div>
+                    </Field>
+                  </>
+                );
+              case 'pan':
+                return (
+                  <>
+                    <Field id="rd-number" text="PAN Number">
+                      <input
+                        id="rd-number"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={10}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('pan', e.target.value))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                        placeholder="ABCDE1234F"
+                      />
+                    </Field>
+                    <Field id="rd-name" text="Full Name on PAN">
+                      <input
+                        id="rd-name"
+                        value={nameOnDoc}
+                        onChange={(e) => {
+                          setNameOnDoc(e.target.value);
+                          setNameTouched(true);
+                        }}
+                        className={input}
+                      />
+                    </Field>
+                    <Field id="rd-father" text="Father's Name">
+                      <input id="rd-father" value={fatherName} onChange={(e) => setFatherName(e.target.value)} className={input} />
+                    </Field>
+                  </>
+                );
+              case 'passport':
+                return (
+                  <>
+                    <Field id="rd-number" text="Passport Number">
+                      <input
+                        id="rd-number"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={8}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('passport', e.target.value))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                        placeholder="A1234567"
+                      />
+                    </Field>
+                    <Field id="rd-place" text="Place of Issue">
+                      <input id="rd-place" value={placeOfIssue} onChange={(e) => setPlaceOfIssue(e.target.value)} className={input} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-issue" text="Date of Issue">
+                        <input id="rd-issue" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={input} />
+                      </Field>
+                      <Field id="rd-expiry" text="Date of Expiry">
+                        <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    {passportWarning && <p className={`font-mono text-[11px] ${passportWarning.tone}`}>{passportWarning.text}</p>}
+                  </>
+                );
+              case 'bank_account': {
+                const otherActive = bankOther;
+                return (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <span className={label}>Bank</span>
+                      <div className="flex flex-wrap gap-2">
+                        {BANKS.map((b) => (
+                          <button
+                            key={b.pill}
+                            type="button"
+                            onClick={() => {
+                              setInstitution(b.name);
+                              setBankOther(false);
+                            }}
+                            className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
+                              !bankOther && institution === b.name ? 'border-blue-500 bg-blue-950/50 text-blue-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                            }`}
+                          >
+                            {b.pill}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (BANKS.some((b) => b.name === institution)) setInstitution('');
+                            setBankOther(true);
+                          }}
+                          className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
+                            otherActive ? 'border-blue-500 bg-blue-950/50 text-blue-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                          }`}
+                        >
+                          Other
+                        </button>
+                      </div>
+                      {otherActive && (
+                        <input
+                          aria-label="Bank name"
+                          value={institution}
+                          onChange={(e) => setInstitution(e.target.value)}
+                          className={input}
+                          placeholder="Bank name"
+                        />
+                      )}
+                    </div>
+                    <Field id="rd-number" text="Account Number">
+                      <input
+                        id="rd-number"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('bank_account', e.target.value))}
+                        className={`${input} font-mono`}
+                      />
+                    </Field>
+                    <Field id="rd-ifsc" text="IFSC Code">
+                      <input
+                        id="rd-ifsc"
+                        autoCapitalize="characters"
+                        maxLength={11}
+                        value={ifsc}
+                        onChange={(e) => setIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                        className={`${input} font-mono uppercase`}
+                        placeholder="HDFC0001234"
+                      />
+                    </Field>
+                    {nomineeField}
+                  </>
+                );
+              }
+              case 'insurance':
+                return (
+                  <>
+                    <Field id="rd-insurer" text="Insurer / Company">
+                      <input id="rd-insurer" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} placeholder="e.g. Star Health, HDFC Life" />
+                    </Field>
+                    <Field id="rd-number" text="Policy Number">
+                      <input id="rd-number" value={number} onChange={(e) => setNumber(e.target.value)} className={`${input} font-mono`} />
+                    </Field>
+                    {isLifePolicy(variant, category, subType) && (
+                      <>
+                        <Field
+                          id="rd-sum-assured"
+                          text="Sum Assured (Life Cover)"
+                          hint={
+                            formatIndianWords(Number(sumAssured)) && (
+                              <span
+                                aria-live="polite"
+                                className="self-start rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300"
+                              >
+                                {formatIndianWords(Number(sumAssured))}
+                              </span>
+                            )
+                          }
+                        >
+                          <RupeeInput id="rd-sum-assured" value={sumAssured} onChange={(v) => setSumAssured(digits(v, 12))} placeholder="10000000" />
+                        </Field>
+                        <Field id="rd-premium" text="Annual Premium">
+                          <RupeeInput id="rd-premium" value={annualPremium} onChange={(v) => setAnnualPremium(digits(v, 9))} placeholder="25000" />
+                        </Field>
+                        <Field id="rd-term" text="Policy Term / Cover Till Age">
+                          <input
+                            id="rd-term"
+                            value={policyTerm}
+                            onChange={(e) => setPolicyTerm(e.target.value)}
+                            className={input}
+                            placeholder="Age 65 or Year 2050"
+                          />
+                        </Field>
+                      </>
+                    )}
+                    {isHealthPolicy(variant, category) && (
+                      <>
+                        <div className="flex flex-col gap-1.5">
+                          <span className={label}>Plan Type</span>
+                          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Plan type">
+                            {(
+                              [
+                                ['floater', 'Family Floater'],
+                                ['individual', 'Individual'],
+                              ] as const
+                            ).map(([value, text]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={planType === value}
+                                onClick={() => {
+                                  setPlanType(value);
+                                  // An individual plan covers one person.
+                                  if (value === 'individual') setCovered((prev) => (prev[0] ? [prev[0]] : [ownerId]));
+                                }}
+                                className={`h-11 rounded-full border text-xs font-semibold transition-colors touch-manipulation ${
+                                  planType === value
+                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                                }`}
+                              >
+                                {text}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <span className={label}>{planType === 'floater' ? 'Covered Members' : 'Insured Member'}</span>
+                          <div className="flex flex-wrap gap-2">
+                            {members.map((m) => {
+                              const checked = covered.includes(m.id);
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  aria-pressed={checked}
+                                  onClick={() => {
+                                    setCoveredTouched(true);
+                                    setCovered((prev) =>
+                                      planType === 'individual' ? [m.id] : prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id],
+                                    );
+                                  }}
+                                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors touch-manipulation ${
+                                    checked
+                                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                                  }`}
+                                >
+                                  {m.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {planType === 'floater' &&
+                          members
+                            .filter((m) => covered.includes(m.id))
+                            .map((m) => (
+                              <Field key={m.id} id={`rd-tpa-id-${m.id}`} text={`TPA / Member ID for ${m.name}`}>
+                                <input
+                                  id={`rd-tpa-id-${m.id}`}
+                                  value={memberTpaIds[m.id] ?? ''}
+                                  onChange={(e) => setMemberTpaIds((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                                  className={`${input} font-mono`}
+                                  placeholder="MA ID / Beneficiary ID"
+                                  autoComplete="off"
+                                />
+                              </Field>
+                            ))}
+                        <Field
+                          id="rd-sum-insured"
+                          text="Base Sum Insured"
+                          hint={
+                            formatIndianWords(Number(sumInsured)) && (
+                              <span
+                                aria-live="polite"
+                                className="self-start rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300"
+                              >
+                                {formatIndianWords(Number(sumInsured))} {planType === 'floater' ? 'Floater Cover' : 'Cover'}
+                              </span>
+                            )
+                          }
+                        >
+                          <RupeeInput id="rd-sum-insured" value={sumInsured} onChange={(v) => setSumInsured(digits(v, 12))} placeholder="2500000" />
+                        </Field>
+                        <Field id="rd-tpa" text="TPA / Cashless Desk">
+                          <input
+                            id="rd-tpa"
+                            value={tpa}
+                            onChange={(e) => setTpa(e.target.value)}
+                            className={input}
+                            placeholder="Medi Assist, Vidal, Paramount, Star In-house"
+                          />
+                        </Field>
+                      </>
+                    )}
+                    <Field
+                      id="rd-toll-free"
+                      text="Emergency Helpline / Toll-Free Number"
+                      hint={<span className="text-[11px] text-zinc-500">24x7 claims and cashless hospitalization desk</span>}
+                    >
+                      <input
+                        id="rd-toll-free"
+                        type="tel"
+                        inputMode="tel"
+                        value={tollFree}
+                        onChange={(e) => setTollFree(e.target.value)}
+                        className={`${input} font-mono`}
+                        placeholder="e.g. 1800 425 2255 or 1800 102 4477"
+                      />
+                    </Field>
+                    <Field id="rd-expiry" text="Renewal / Expiry Date">
+                      <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
+                    </Field>
+                    {nomineeField}
+                  </>
+                );
+              default:
+                return (
+                  <>
+                    <Field id="rd-title" text="Title (optional)">
+                      <input
+                        id="rd-title"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        className={input}
+                        placeholder={autoTitle('generic', subType, institution, ownerName)}
+                      />
+                    </Field>
+                    <Field id="rd-institution" text="Institution / Issuer">
+                      <input id="rd-institution" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-number" text="Number">
+                        <input id="rd-number" value={number} onChange={(e) => setNumber(e.target.value)} className={`${input} font-mono`} />
+                      </Field>
+                      <Field id="rd-expiry" text="Expiry Date">
+                        <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-nominee-status" text="Nominee Status">
+                        <select id="rd-nominee-status" value={nomineeStatus} onChange={(e) => setNomineeStatus(e.target.value as NomineeStatus | '')} className={input}>
+                          <option value="" className="bg-zinc-900">
+                            —
+                          </option>
+                          <option value="registered" className="bg-zinc-900">
+                            Registered
+                          </option>
+                          <option value="missing" className="bg-zinc-900">
+                            Missing
+                          </option>
+                          <option value="na" className="bg-zinc-900">
+                            Not applicable
+                          </option>
+                        </select>
+                      </Field>
+                      {nomineeStatus === 'registered' && (
+                        <Field id="rd-nominee-name" text="Nominee Name">
+                          <input id="rd-nominee-name" value={nomineeName} onChange={(e) => setNomineeName(e.target.value)} className={input} />
+                        </Field>
+                      )}
+                    </div>
+                  </>
+                );
+            }
+          })()}
+
+          <details className="rounded-lg border border-zinc-800">
+            <summary className="flex min-h-11 cursor-pointer select-none items-center px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400 touch-manipulation">
+              Notes &amp; document photos
+            </summary>
+            <div className="flex flex-col gap-3 p-3 pt-1">
+              <Field id="rd-notes" text="Notes">
+                <textarea
+                  id="rd-notes"
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-white focus:border-amber-500 focus:outline-none"
+                />
+              </Field>
+              {legacyAttachments.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <span className={label}>From the original document</span>
+                  <AttachmentGallery attachments={legacyAttachments} title={record?.title ?? 'Original document'} />
+                </div>
+              )}
+              {!scanVariant && (
+                <AttachmentField
+                  attachments={attachments}
+                  onAdd={(blobs) => setAttachments((prev) => [...prev, ...blobs])}
+                  onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
+                  hint="Photos are compressed on this device; PDFs are stored as-is."
+                />
+              )}
+            </div>
+          </details>
+        </div>
+
+        <div className="flex shrink-0 flex-col gap-2 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
+          {isExisting && (
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={isSaving}
+              className="flex h-11 items-center justify-center gap-2 rounded-lg border border-rose-500/40 text-sm font-semibold text-rose-400 active:bg-rose-950/50 touch-manipulation"
+            >
+              <Trash2 className="h-4 w-4" /> Delete Record
+            </button>
+          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSaving}
+              className="h-12 flex-1 rounded-lg px-4 text-sm font-semibold text-zinc-400 active:bg-zinc-900 touch-manipulation"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className={`h-12 flex-[2] rounded-lg px-4 text-sm font-bold disabled:opacity-60 touch-manipulation ${style.button}`}
+            >
+              {isSaving ? 'Saving…' : isExisting ? 'Save Changes' : 'Save Record'}
+            </button>
+          </div>
+        </div>
+      </form>
+  );
+};
+
+// --- Read-first detail sheet ---------------------------------------------------
+
+const PRIMARY_LABEL: Record<Variant, string> = {
+  aadhaar: 'Aadhaar Number',
+  pan: 'PAN Number',
+  passport: 'Passport Number',
+  bank_account: 'Account Number',
+  insurance: 'Policy Number',
+  generic: 'Number',
+};
+
+const NOMINEE_TEXT: Record<NomineeStatus, string> = { registered: 'Registered', missing: 'Missing', na: 'Not applicable' };
+
+interface DetailRow {
+  label: string;
+  value: string;
+  badge?: boolean;
+}
+
+/** The secondary label / value pairs for a record, only for fields it actually has. */
+function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string): DetailRow[] {
+  const d = textDetails(record.details);
+  const rows: DetailRow[] = [];
+  const add = (rowLabel: string, value: string | undefined, badge = false) => {
+    if (value && value.trim()) rows.push({ label: rowLabel, value: value.trim(), badge });
+  };
+  const nominee = record.nomineeName || (record.nomineeStatus ? NOMINEE_TEXT[record.nomineeStatus] : '');
+
+  const life = isLifePolicy(variant, record.category, record.subType);
+  if (!life) add('Owner', ownerName);
+  switch (variant) {
+    case 'aadhaar':
+      add('Full Name', d.nameOnDoc);
+      add('Linked Mobile', d.linkedMobile ? `+91 ${d.linkedMobile}` : '');
+      break;
+    case 'pan':
+      add('Full Name', d.nameOnDoc);
+      add("Father's Name", d.fatherName);
+      break;
+    case 'passport':
+      add('Place of Issue', d.placeOfIssue);
+      add('Date of Issue', d.issueDate);
+      add('Date of Expiry', record.expiryDate, true);
+      break;
+    case 'bank_account':
+      add('Bank', record.institutionOrIssuer);
+      add('IFSC Code', d.ifsc);
+      add('Nominee', nominee);
+      break;
+    case 'insurance':
+      if (life) {
+        // The sum assured is the headline metric card above; premium, term and nominee follow it.
+        add('Annual Premium', d.annual_premium ? `${formatIndianCompact(Number(d.annual_premium)) ?? `₹${d.annual_premium}`} / year` : '');
+        add('Policy Term / Cover Till', d.policy_term);
+        add('Nominee', nominee);
+        add('Insurer', record.institutionOrIssuer);
+        add('Renewal / Expiry', record.expiryDate, true);
+        add('Owner', ownerName);
+      } else {
+        if (isHealthPolicy(variant, record.category)) {
+          add('TPA / Cashless Desk', d.tpa);
+          add('Plan Type', d.plan_type === 'individual' ? 'Individual' : d.plan_type === 'floater' ? 'Family Floater' : '');
+        }
+        add('Insurer', record.institutionOrIssuer);
+        add('Renewal / Expiry', record.expiryDate, true);
+        add('Nominee', nominee);
+      }
+      break;
+    default:
+      add('Issuer', record.institutionOrIssuer);
+      add('Expiry', record.expiryDate, true);
+      add('Nominee', nominee);
+  }
+  add('Filed under', `${CATEGORY_LABELS[record.category]} · ${subTypeLabel(record.subType)}`);
+  add('Notes', record.notes);
+  return rows;
+}
+
+function extensionOf(blob: Blob): string {
+  return blob.type === 'application/pdf' ? 'pdf' : (blob.type.split('/')[1] ?? 'bin').replace('jpeg', 'jpg');
+}
+
+/** Thumbnails (tap for the full-size preview) with an Open and a Download action for each file. */
+function AttachmentCard({ blobs, title }: { blobs: Blob[]; title: string }) {
+  const urls = useObjectUrls(blobs);
+  if (blobs.length === 0) return null;
+  const action =
+    'flex h-10 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation';
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Attached documents</span>
+      <AttachmentGallery attachments={blobs} title={title} />
+      <div className="flex flex-col gap-1.5">
+        {blobs.map((blob, index) => (
+          <div key={index} className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-zinc-400">
+              {blob.type === 'application/pdf' ? 'PDF' : 'Photo'} {index + 1}
+            </span>
+            {urls[index] && (
+              <span className="flex gap-1.5">
+                <a href={urls[index]} target="_blank" rel="noopener noreferrer" className={action}>
+                  <ExternalLink className="h-3.5 w-3.5" /> Open
+                </a>
+                <a href={urls[index]} download={`${title}-${index + 1}.${extensionOf(blob)}`} className={action}>
+                  <Download className="h-3.5 w-3.5" /> Download
+                </a>
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface DetailSheetProps {
+  record: HouseholdRecord;
+  members: HouseholdMember[];
+  assets: HouseholdAsset[];
+  viewerId?: string;
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+/** What opening an existing record shows: the identifier up front with a Copy button, then the details. No inputs, so no keyboard. */
+function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: DetailSheetProps) {
+  const variant = variantOf(record.subType);
+  const style = STYLES[variant];
+  const ownerName = members.find((m) => m.id === record.ownerId)?.name ?? assets.find((a) => a.id === record.ownerId)?.name ?? '';
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const legacyDoc = useLiveQuery(
+    async () => (record.legacyDocumentId ? ((await db.documents.get(Number(record.legacyDocumentId))) ?? null) : null),
+    [record.legacyDocumentId],
+    null,
+  );
+  const blobs = [...(legacyDoc ? getAttachments(legacyDoc) : []), ...(record.attachments ?? [])];
+
+  const number = record.accountOrPolicyNumber ?? '';
+  const display = formatNumber(variant, number);
+  const rows = detailRows(record, variant, ownerName);
+  const health = isHealthPolicy(variant, record.category);
+  const textExtras = textDetails(record.details);
+  const sumInsuredValue = health ? Number(textExtras.sum_insured) || 0 : 0;
+  const isIndividualPlan = textExtras.plan_type === 'individual';
+  const tpaIdOf = memberTpaIdsOf(record.details);
+  const covered = health
+    ? coveredIdsOf(record.details).flatMap((id) => {
+        const name = members.find((m) => m.id === id)?.name;
+        return name ? [{ id, name, tpaId: tpaIdOf[id] as string | undefined }] : [];
+      })
+    : [];
+  const hasMemberIds = !isIndividualPlanOf(record) && covered.some((c) => c.tpaId);
+  const viewer = covered.find((c) => c.id === viewerId && c.tpaId);
+  const [viewerCopied, setViewerCopied] = useState(false);
+  const sumAssuredValue = isLifePolicy(variant, record.category, record.subType) ? Number(textDetails(record.details).sum_assured) || 0 : 0;
+
+  const copy = async () => {
+    try {
+      // The raw number: no grouping spaces, so it pastes cleanly into a form.
+      await navigator.clipboard.writeText(number.replace(/\s+/g, ''));
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+    setTimeout(() => setCopyState('idle'), 2000);
+  };
+
+  const identifierCard = (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{PRIMARY_LABEL[variant]}</span>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            {number ? (
+              <span className="min-w-0 break-all font-mono text-2xl font-bold tracking-wider text-zinc-100">{display}</span>
+            ) : (
+              <span className="font-mono text-sm text-zinc-500">[ NO NUMBER ON FILE ]</span>
+            )}
+            {number && (
+              <button
+                type="button"
+                onClick={copy}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-bold touch-manipulation ${
+                  copyState === 'copied'
+                    ? 'border-emerald-500 bg-emerald-950/50 text-emerald-300'
+                    : copyState === 'failed'
+                      ? 'border-rose-500 bg-rose-950/50 text-rose-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:text-white'
+                }`}
+              >
+                {copyState === 'copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copyState === 'copied' ? 'Copied!' : copyState === 'failed' ? 'Copy failed' : 'Copy'}
+              </button>
+            )}
+          </div>
+        </div>
+  );
+
+  const helplines = variant === 'insurance' ? extractPhoneNumbers(textExtras.toll_free ?? '') : [];
+  const tollFreeCard =
+    variant === 'insurance' && (textExtras.toll_free ?? '').trim() ? (
+      <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Emergency Helpline</span>
+        <div className="mt-1 flex items-center gap-2 text-zinc-100">
+          <Phone className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <span className="min-w-0 break-words font-mono text-lg font-bold">{(textExtras.toll_free ?? '').trim()}</span>
+        </div>
+        <p className="text-[11px] text-zinc-400">24x7 Claim / Cashless Desk</p>
+        {helplines.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {helplines.slice(0, 3).map((number) => (
+              <a
+                key={number}
+                href={toTelHref(number)}
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 text-sm font-bold text-zinc-950 active:bg-emerald-400 touch-manipulation"
+              >
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                Call{helplines.length > 1 ? ` ${number}` : ''}
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const healthTop = health ? (
+    <>
+      {sumInsuredValue > 0 && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Insured</span>
+          <p className="mt-0.5 text-2xl font-black text-emerald-400">
+            {formatIndianCompact(sumInsuredValue)} {isIndividualPlan ? 'Cover' : 'Floater Cover'}
+          </p>
+          <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumInsuredValue)}</p>
+        </div>
+      )}
+      {viewer && (
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">
+            TPA / Member ID · {viewer.name}
+          </span>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <span className="min-w-0 break-all font-mono text-xl font-bold tracking-wider text-zinc-100">{viewer.tpaId}</span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(viewer.tpaId ?? '');
+                  setViewerCopied(true);
+                  setTimeout(() => setViewerCopied(false), 2000);
+                } catch {
+                  // Clipboard blocked: the id is on screen to read out.
+                }
+              }}
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-zinc-900 px-3.5 text-sm font-bold text-emerald-300 touch-manipulation"
+            >
+              {viewerCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {viewerCopied ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+        </div>
+      )}
+      {covered.length > 0 && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            {isIndividualPlan ? 'Insured Member' : 'Covered Members'}
+          </span>
+          {isIndividualPlan ? (
+            <p className="mt-0.5 text-base text-zinc-100">{covered[0].name}</p>
+          ) : hasMemberIds ? (
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {covered.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5">
+                  <span className="text-sm font-medium text-emerald-300">{c.name}</span>
+                  <span className="break-all font-mono text-xs text-zinc-200">{c.tpaId ?? '—'}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {covered.map((c) => (
+                <span key={c.id} className="rounded-full border border-emerald-500 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                  {c.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {identifierCard}
+      {tollFreeCard}
+    </>
+  ) : null;
+
+  return (
+    <div className="flex max-h-[92vh] w-full flex-col overflow-hidden">
+      <DrawerHeader
+        variant={variant}
+        title={headerTitleFor(variant, record.subType)}
+        subtitle={headerSubtitleFor(variant, record.institutionOrIssuer ?? '', record.category)}
+      >
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
+        >
+          <Pencil className="h-3 w-3" /> Edit
+        </button>
+        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON}>
+          <X className="h-4 w-4" />
+        </button>
+      </DrawerHeader>
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+        {health ? healthTop : (
+          <>
+            {identifierCard}
+            {tollFreeCard}
+          </>
+        )}
+
+        {sumAssuredValue > 0 && (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Assured</span>
+            <p className="mt-0.5 text-2xl font-black text-emerald-400">{formatIndianCompact(sumAssuredValue)} Cover</p>
+            <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumAssuredValue)}</p>
+          </div>
+        )}
+
+        {rows.map((row) => (
+          <div key={row.label} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{row.label}</span>
+            <div className="mt-0.5 flex items-center justify-between gap-2">
+              <span className="min-w-0 whitespace-pre-wrap break-words text-base text-zinc-100">{row.value}</span>
+              {row.badge && <ExpiryBadge expiryDate={row.value} />}
+            </div>
+          </div>
+        ))}
+
+        <AttachmentCard blobs={blobs} title={record.title} />
+      </div>
+
+      <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
+        <button type="button" onClick={onClose} className={`h-12 w-full rounded-lg px-4 text-sm font-bold touch-manipulation ${style.button}`}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Bottom sheet for household records. An existing record opens read-first, as a detail sheet; Edit switches to
+ * the form. A new record goes straight to the form. Saving an existing record returns to the (updated) detail sheet.
+ */
+export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, viewerId, onClose }) => {
+  // The record as last saved: the prop is a snapshot from when the drawer opened.
+  const [current, setCurrent] = useState(record);
+  const [isEditing, setIsEditing] = useState(record === undefined);
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:px-4"
       role="dialog"
       aria-modal="true"
-      aria-label={isEditing ? 'Edit record' : 'Add record'}
+      aria-label={current ? (isEditing ? 'Edit record' : 'Record details') : 'Add record'}
       onClick={onClose}
     >
-      <form
-        onSubmit={handleSubmit}
+      <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto border-t border-zinc-800 bg-zinc-950 p-4 pb-safe sm:rounded-lg sm:border"
+        className="flex w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
       >
-        <div className="flex items-center justify-between">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">{isEditing ? 'Edit Record' : 'Add Record'}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2.5 text-zinc-400 active:bg-zinc-800 touch-manipulation">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {error && (
-          <p role="alert" className="rounded border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-sm text-rose-400">
-            {error}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="rd-owner" className={labelClass}>
-            Owner
-          </label>
-          <select id="rd-owner" value={ownerId} onChange={(e) => changeOwner(e.target.value)} className={inputClass}>
-            {owners.map((o) => (
-              <option key={o.id} value={o.id} className="bg-zinc-900">
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="rd-category" className={labelClass}>
-              Category
-            </label>
-            <select id="rd-category" value={category} onChange={(e) => changeCategory(e.target.value as HouseholdCategory)} className={inputClass}>
-              {categoryOptions.map((c) => (
-                <option key={c} value={c} className="bg-zinc-900">
-                  {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="rd-subtype" className={labelClass}>
-              Type
-            </label>
-            <select id="rd-subtype" value={subType} onChange={(e) => setSubType(e.target.value)} className={inputClass}>
-              {subTypeOptions.map((s) => (
-                <option key={s.value} value={s.value} className="bg-zinc-900">
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="rd-title" className={labelClass}>
-            Title
-          </label>
-          <input
-            id="rd-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className={inputClass}
-            placeholder="e.g. HDFC Salary Account, Star Health Floater, Creta PUC"
+        {current && !isEditing ? (
+          <DetailSheet record={current} members={members} assets={assets} viewerId={viewerId} onEdit={() => setIsEditing(true)} onClose={onClose} />
+        ) : (
+          <EditForm
+            // Re-mount on every entry to edit mode so a cancelled edit never leaves stale input behind.
+            key={current ? `edit-${current.updatedAt}` : 'new'}
+            record={current}
+            defaults={defaults}
+            members={members}
+            assets={assets}
+            onCancel={() => (current ? setIsEditing(false) : onClose())}
+            onSaved={(saved) => {
+              if (current) {
+                setCurrent(saved);
+                setIsEditing(false);
+              } else {
+                onClose();
+              }
+            }}
+            onDeleted={onClose}
           />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="rd-institution" className={labelClass}>
-            Institution / Issuer
-          </label>
-          <input id="rd-institution" value={institution} onChange={(e) => setInstitution(e.target.value)} className={inputClass} placeholder="e.g. HDFC Bank, Star Health, KA-01 RTO" />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="rd-number" className={labelClass}>
-              Account / Policy / Doc No.
-            </label>
-            <input id="rd-number" value={number} onChange={(e) => setNumber(e.target.value)} className={`${inputClass} font-mono`} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="rd-expiry" className={labelClass}>
-              Expiry Date
-            </label>
-            <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={inputClass} />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="rd-nominee-status" className={labelClass}>
-              Nominee Status
-            </label>
-            <select id="rd-nominee-status" value={nomineeStatus} onChange={(e) => setNomineeStatus(e.target.value as NomineeStatus | '')} className={inputClass}>
-              <option value="" className="bg-zinc-900">
-                —
-              </option>
-              <option value="registered" className="bg-zinc-900">
-                Registered
-              </option>
-              <option value="missing" className="bg-zinc-900">
-                Missing
-              </option>
-              <option value="na" className="bg-zinc-900">
-                Not applicable
-              </option>
-            </select>
-          </div>
-          {nomineeStatus === 'registered' && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor="rd-nominee-name" className={labelClass}>
-                Nominee Name
-              </label>
-              <input id="rd-nominee-name" value={nomineeName} onChange={(e) => setNomineeName(e.target.value)} className={inputClass} />
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="rd-notes" className={labelClass}>
-            Notes
-          </label>
-          <textarea id="rd-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
-        </div>
-
-        {legacyAttachments.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <span className={labelClass}>From the original document</span>
-            <AttachmentGallery attachments={legacyAttachments} title={record?.title ?? 'Original document'} />
-          </div>
         )}
-
-        <AttachmentField
-          attachments={attachments}
-          onAdd={(blobs) => setAttachments((prev) => [...prev, ...blobs])}
-          onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
-          hint="Photos are compressed on this device; PDFs are stored as-is."
-        />
-
-        <div className="flex gap-2">
-          <ActionButton type="submit" disabled={isSaving} className="flex-1 rounded">
-            {isSaving ? 'Saving…' : '[ Save Record ]'}
-          </ActionButton>
-          {isEditing && (
-            <ActionButton type="button" variant="danger" onClick={handleDelete} disabled={isSaving} icon={<Trash2 className="h-4 w-4" />} className="rounded">
-              Delete
-            </ActionButton>
-          )}
-        </div>
-      </form>
+      </div>
     </div>
   );
 };

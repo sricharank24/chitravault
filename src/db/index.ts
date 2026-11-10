@@ -214,6 +214,7 @@ class ChitravaultDB extends Dexie {
   household_records!: EntityTable<HouseholdRecord, 'id'>
 
   constructor() {
+    // Preview/sandbox build: a separate database from production's 'chitravault', so this branch never reads or writes live data.
     super('chitravault')
 
     this.version(1).stores({

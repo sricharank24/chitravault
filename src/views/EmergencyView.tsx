@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ClipboardCopy, TriangleAlert } from 'lucide-react'
 import { db } from '../db'
-import { buildEmergencyPayload, extractEmergencyCardData, NOT_RECORDED } from '../utils/emergencyCard'
+import { extractEmergencyData } from '../services/emergencySync'
+import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData, mergeCardData, NOT_RECORDED } from '../utils/emergencyCard'
 
 /**
  * Lock-screen sync: assembles the blood group, allergies, insurance and
@@ -11,11 +12,15 @@ import { buildEmergencyPayload, extractEmergencyCardData, NOT_RECORDED } from '.
  */
 export function EmergencyView() {
   const documents = useLiveQuery(() => db.documents.toArray(), [])
+  const members = useLiveQuery(() => db.household_members.toArray(), [])
+  const records = useLiveQuery(() => db.household_records.toArray(), [])
+  const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
-  if (documents === undefined) return null
+  if (documents === undefined || members === undefined || records === undefined || assets === undefined) return null
 
-  const data = extractEmergencyCardData(documents)
+  // The household model is the source; anything it has no value for falls back to the older document entries.
+  const data = mergeCardData(cardDataFromHousehold(extractEmergencyData(members, records, assets)), extractEmergencyCardData(documents))
   const payload = buildEmergencyPayload(data)
   const gaps = Object.values(data).filter((value) => value === NOT_RECORDED).length
 

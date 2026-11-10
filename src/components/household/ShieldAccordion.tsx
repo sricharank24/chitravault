@@ -3,6 +3,7 @@ import { ChevronDown, Plus, TriangleAlert } from 'lucide-react';
 import type { HouseholdRecord } from '../../types/household';
 import type { AuditGap } from '../../utils/readinessEngine';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
+import { isSharedFloater } from '../../utils/floater';
 import { SUBTYPES } from './householdConfig';
 
 interface ShieldAccordionProps {
@@ -13,6 +14,8 @@ interface ShieldAccordionProps {
   /** Extra read-only line(s) shown above the records (e.g. blood group). */
   summary?: React.ReactNode;
   hint?: string;
+  /** The member whose page this is, so shared floater policies can be marked. */
+  viewerId?: string;
   onAdd?: () => void;
   onOpenRecord: (record: HouseholdRecord) => void;
 }
@@ -27,7 +30,7 @@ const subTypeLabel = (record: HouseholdRecord) =>
   SUBTYPES[record.category]?.find((s) => s.value === record.subType)?.label ?? record.subType.replace(/_/g, ' ');
 
 /** One collapsible shield section: its records, a "+ Add" button, and a marker when the audit found gaps in it. */
-export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records, gaps, summary, hint, onAdd, onOpenRecord }) => {
+export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records, gaps, summary, hint, viewerId, onAdd, onOpenRecord }) => {
   const worst = gaps.some((g) => g.severity === 'critical') ? 'critical' : gaps.length > 0 ? 'warning' : null;
   const [open, setOpen] = useState(gaps.length > 0);
 
@@ -76,7 +79,14 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
                     {record.institutionOrIssuer ? ` · ${record.institutionOrIssuer}` : ''}
                   </span>
                 </span>
-                {record.expiryDate && <ExpiryBadge expiryDate={record.expiryDate} />}
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  {isSharedFloater(record, viewerId) && (
+                    <span className="rounded-full border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-emerald-300">
+                      Floater
+                    </span>
+                  )}
+                  {record.expiryDate && <ExpiryBadge expiryDate={record.expiryDate} />}
+                </span>
               </span>
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {record.accountOrPolicyNumber && (

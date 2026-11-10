@@ -1,4 +1,5 @@
 import type { VaultDocument } from '../db'
+import type { EmergencyData } from '../services/emergencySync'
 
 /**
  * Shown for anything the vault doesn't have. Deliberately NOT a plausible
@@ -90,4 +91,36 @@ export function buildEmergencyPayload(data: EmergencyCardData): string {
     '',
     'SOURCE: KOSH SOVEREIGN VAULT',
   ].join('\n')
+}
+
+/** The clipboard card's fields as read from the household model (see services/emergencySync). */
+export function cardDataFromHousehold(data: EmergencyData): EmergencyCardData {
+  const primary = data.vitals[0]
+  const notes = primary?.notes.join(' / ') ?? ''
+  const rsa = data.rsa[0]
+  return {
+    bloodGroup: primary?.bloodGroup ?? NOT_RECORDED,
+    allergies: notes ? 'SEE MEDICAL NOTES BELOW' : NOT_RECORDED,
+    conditions: oneLine(notes) || NOT_RECORDED,
+    insurerProvider: firstFilled(data.health?.tpaDesk, data.health?.insurer) ?? NOT_RECORDED,
+    policyNumber: firstFilled(data.health?.policyNumber) ?? NOT_RECORDED,
+    insurerHelpline: firstFilled(data.health?.helplineText) ?? NOT_RECORDED,
+    vehicleReg: firstFilled(rsa?.vehicleReg) ?? NOT_RECORDED,
+    rsaHelpline: firstFilled(rsa?.helplineText) ?? NOT_RECORDED,
+  }
+}
+
+/** Field by field: the primary card's value, or the fallback's where the primary has nothing recorded. */
+export function mergeCardData(primary: EmergencyCardData, fallback: EmergencyCardData): EmergencyCardData {
+  const pick = (a: string, b: string) => (a !== NOT_RECORDED ? a : b)
+  return {
+    bloodGroup: pick(primary.bloodGroup, fallback.bloodGroup),
+    allergies: pick(primary.allergies, fallback.allergies),
+    conditions: pick(primary.conditions, fallback.conditions),
+    insurerProvider: pick(primary.insurerProvider, fallback.insurerProvider),
+    policyNumber: pick(primary.policyNumber, fallback.policyNumber),
+    insurerHelpline: pick(primary.insurerHelpline, fallback.insurerHelpline),
+    vehicleReg: pick(primary.vehicleReg, fallback.vehicleReg),
+    rsaHelpline: pick(primary.rsaHelpline, fallback.rsaHelpline),
+  }
 }

@@ -12,13 +12,14 @@ interface AppHeaderProps {
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsClick }) => {
   const { isStale, daysSince } = useBackupHealth();
-  const hasRecords = (useLiveQuery(() => db.documents.count(), [], 0) ?? 0) > 0;
+  // Anything worth backing up: records in either the household model or the older document store.
+  const hasRecords = (useLiveQuery(async () => (await db.documents.count()) + (await db.household_records.count()), [], 0) ?? 0) > 0;
   const { requestExport, dialog, isExporting } = useVaultExport();
 
   return (
     <header className="sticky top-0 z-30 flex flex-col gap-2 px-4 py-2 bg-vault-base border-b border-vault text-gray-100 print:hidden">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="text-lg font-bold tracking-widest text-accent-cyan-bright glow-cyan">KOSH</span>
           <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-vault-card border border-vault font-mono text-[10px] tracking-widest text-accent-mint whitespace-nowrap">
             <span className="relative flex w-1.5 h-1.5">

@@ -12,10 +12,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'robots.txt'],
       manifest: {
-        name: 'KOSH — Sovereign Household Vault',
-        short_name: 'KOSH',
+        id: 'chitravault',
+        name: 'Kosh',
+        short_name: 'Kosh',
         description: '100% offline, air-gapped sovereign household ledger and continuity vault.',
-        theme_color: '#0A0C10',
+        // Amber-tinted so the preview's status bar / splash differs from the production install.
+        theme_color: '#2a1d06',
         background_color: '#0A0C10',
         display: 'standalone',
         orientation: 'portrait',
@@ -31,6 +33,20 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // The OCR engine (WASM + model, ~11MB) is far too big to precache for every install. It is fetched from
+        // this origin the first time a card is scanned, then kept by the runtime cache so scanning works offline.
+        globIgnores: ['tesseract/**'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }: { url: URL }) => url.pathname.includes('/tesseract/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'kosh-ocr-engine',
+              expiration: { maxEntries: 8 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],
