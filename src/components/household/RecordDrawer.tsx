@@ -9,6 +9,7 @@ import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { getAttachments, useObjectUrls } from '../../utils/attachments';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
+import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
@@ -30,6 +31,15 @@ function variantOf(subType: string): Variant {
   if (subType === 'savings_account') return 'bank_account';
   return INSURANCE_SUBTYPES.includes(subType) ? 'insurance' : 'generic';
 }
+
+/** Term / life cover (as opposed to a health or vehicle policy): it carries the extra sum assured, premium and term fields. */
+const isLifePolicy = (variant: Variant, category: HouseholdCategory, subType: string) =>
+  variant === 'insurance' && (category === 'life' || subType === 'term_life' || subType === 'employer_life');
+
+/** A health policy (as opposed to life or vehicle cover): it carries plan type, covered members, sum insured and TPA. */
+const isHealthPolicy = (variant: Variant, category: HouseholdCategory) => variant === 'insurance' && category === 'health';
+
+type PlanType = 'floater' | 'individual';
 
 interface VariantStyle {
   /** 4px accent edge on the strip's left. */
@@ -84,6 +94,21 @@ function formatNumber(variant: Variant, raw: string): string {
   }
 }
 
+type Details = NonNullable<HouseholdRecord['details']>;
+
+/** The text-valued entries of a record's details (everything except list values such as covered_members). */
+function textDetails(details: HouseholdRecord['details']): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(details ?? {})) if (typeof value === 'string') out[key] = value;
+  return out;
+}
+
+/** Ids of the members a health policy covers, tolerating records that never had the field. */
+function coveredIdsOf(details: HouseholdRecord['details']): string[] {
+  const value = (details ?? {}).covered_members;
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
 const subTypeLabel = (subType: string) => {
   for (const options of Object.values(SUBTYPES)) {
     const match = options.find((o) => o.value === subType);
@@ -111,6 +136,25 @@ function autoTitle(variant: Variant, subType: string, institution: string, owner
     default:
       return `${subTypeLabel(subType)}${suffix}`;
   }
+}
+
+/** Numeric input with a fixed ₹ prefix, matching the +91 mobile field. */
+function RupeeInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  return (
+    <div className="flex">
+      <span className="flex h-12 items-center rounded-l-lg border border-r-0 border-zinc-800 bg-zinc-900 px-3 font-mono text-base text-zinc-300">₹</span>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${input} rounded-l-none font-mono`}
+        placeholder={placeholder}
+      />
+    </div>
+  );
 }
 
 function Field({ id, text, children, hint }: { id: string; text: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -180,7 +224,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     record?.category ?? defaults?.category ?? categoriesForOwner(ownerKindOfId(firstOwner, members, assets))[0];
   const initialSubType = record?.subType ?? defaults?.subType ?? SUBTYPES[initialCategory][0].value;
   const initialVariant = variantOf(initialSubType);
-  const details = record?.details ?? {};
+  const details = textDetails(record?.details);
 
   const [ownerId, setOwnerId] = useState(record?.ownerId ?? firstOwner);
   const [category, setCategory] = useState<HouseholdCategory>(initialCategory);
@@ -198,6 +242,18 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [bankOther, setBankOther] = useState(() => Boolean(record?.institutionOrIssuer) && !BANKS.some((b) => b.name === record?.institutionOrIssuer));
   const [ifsc, setIfsc] = useState(details.ifsc ?? '');
   const [nomineeName, setNomineeName] = useState(record?.nomineeName ?? '');
+  const [planType, setPlanType] = useState<PlanType>(details.plan_type === 'individual' ? 'individual' : 'floater');
+  const [covered, setCovered] = useState<string[]>(() => {
+    const stored = coveredIdsOf(record?.details);
+    return stored.length > 0 ? stored : [record?.ownerId ?? firstOwner];
+  });
+  // Until the user picks members, the covered member simply follows the owner.
+  const [coveredTouched, setCoveredTouched] = useState(coveredIdsOf(record?.details).length > 0);
+  const [sumInsured, setSumInsured] = useState(digits(details.sum_insured ?? '', 12));
+  const [tpa, setTpa] = useState(details.tpa ?? '');
+  const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
+  const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
+  const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
   const [nomineeStatus, setNomineeStatus] = useState<NomineeStatus | ''>(record?.nomineeStatus ?? '');
   const [title, setTitle] = useState(() =>
     record && record.title !== autoTitle(initialVariant, record.subType, record.institutionOrIssuer ?? '', ownerNameOf(record.ownerId)) ? record.title : '',
@@ -236,6 +292,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const changeOwner = (next: string) => {
     setOwnerId(next);
     if (!nameTouched) setNameOnDoc(ownerNameOf(next));
+    if (!coveredTouched) setCovered([next]);
     const allowed = categoriesForOwner(ownerKindOfId(next, members, assets));
     if (!allowed.some((c) => SUBTYPES[c].some((o) => o.value === subType))) {
       const first = SUBTYPES[allowed[0]][0].value;
@@ -271,7 +328,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     setError(null);
     try {
       const now = new Date().toISOString();
-      const nextDetails: Record<string, string> = { ...record?.details };
+      const nextDetails: Details = { ...record?.details };
       const setDetail = (key: string, value: string) => {
         if (value.trim()) nextDetails[key] = value.trim();
         else delete nextDetails[key];
@@ -310,6 +367,20 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number.trim() || undefined;
         saved.expiryDate = expiry || undefined;
+        if (isLifePolicy(variant, category, subType)) {
+          setDetail('sum_assured', sumAssured);
+          setDetail('annual_premium', annualPremium);
+          setDetail('policy_term', policyTerm);
+        }
+        if (isHealthPolicy(variant, category)) {
+          nextDetails.plan_type = planType;
+          setDetail('sum_insured', sumInsured);
+          setDetail('tpa', tpa);
+          // Only people who still exist: a deleted member's id shouldn't linger in the policy.
+          const ids = covered.filter((id) => members.some((m) => m.id === id));
+          if (ids.length > 0) nextDetails.covered_members = planType === 'individual' ? ids.slice(0, 1) : ids;
+          else delete nextDetails.covered_members;
+        }
       } else {
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number.trim() || undefined;
@@ -610,6 +681,125 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                     <Field id="rd-number" text="Policy Number">
                       <input id="rd-number" value={number} onChange={(e) => setNumber(e.target.value)} className={`${input} font-mono`} />
                     </Field>
+                    {isLifePolicy(variant, category, subType) && (
+                      <>
+                        <Field
+                          id="rd-sum-assured"
+                          text="Sum Assured (Life Cover)"
+                          hint={
+                            formatIndianWords(Number(sumAssured)) && (
+                              <span
+                                aria-live="polite"
+                                className="self-start rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300"
+                              >
+                                {formatIndianWords(Number(sumAssured))}
+                              </span>
+                            )
+                          }
+                        >
+                          <RupeeInput id="rd-sum-assured" value={sumAssured} onChange={(v) => setSumAssured(digits(v, 12))} placeholder="10000000" />
+                        </Field>
+                        <Field id="rd-premium" text="Annual Premium">
+                          <RupeeInput id="rd-premium" value={annualPremium} onChange={(v) => setAnnualPremium(digits(v, 9))} placeholder="25000" />
+                        </Field>
+                        <Field id="rd-term" text="Policy Term / Cover Till Age">
+                          <input
+                            id="rd-term"
+                            value={policyTerm}
+                            onChange={(e) => setPolicyTerm(e.target.value)}
+                            className={input}
+                            placeholder="Age 65 or Year 2050"
+                          />
+                        </Field>
+                      </>
+                    )}
+                    {isHealthPolicy(variant, category) && (
+                      <>
+                        <div className="flex flex-col gap-1.5">
+                          <span className={label}>Plan Type</span>
+                          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Plan type">
+                            {(
+                              [
+                                ['floater', 'Family Floater'],
+                                ['individual', 'Individual'],
+                              ] as const
+                            ).map(([value, text]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={planType === value}
+                                onClick={() => {
+                                  setPlanType(value);
+                                  // An individual plan covers one person.
+                                  if (value === 'individual') setCovered((prev) => (prev[0] ? [prev[0]] : [ownerId]));
+                                }}
+                                className={`h-11 rounded-full border text-xs font-semibold transition-colors touch-manipulation ${
+                                  planType === value
+                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                                }`}
+                              >
+                                {text}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <span className={label}>{planType === 'floater' ? 'Covered Members' : 'Insured Member'}</span>
+                          <div className="flex flex-wrap gap-2">
+                            {members.map((m) => {
+                              const checked = covered.includes(m.id);
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  aria-pressed={checked}
+                                  onClick={() => {
+                                    setCoveredTouched(true);
+                                    setCovered((prev) =>
+                                      planType === 'individual' ? [m.id] : prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id],
+                                    );
+                                  }}
+                                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors touch-manipulation ${
+                                    checked
+                                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                                  }`}
+                                >
+                                  {m.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <Field
+                          id="rd-sum-insured"
+                          text="Base Sum Insured"
+                          hint={
+                            formatIndianWords(Number(sumInsured)) && (
+                              <span
+                                aria-live="polite"
+                                className="self-start rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300"
+                              >
+                                {formatIndianWords(Number(sumInsured))} {planType === 'floater' ? 'Floater Cover' : 'Cover'}
+                              </span>
+                            )
+                          }
+                        >
+                          <RupeeInput id="rd-sum-insured" value={sumInsured} onChange={(v) => setSumInsured(digits(v, 12))} placeholder="2500000" />
+                        </Field>
+                        <Field id="rd-tpa" text="TPA / Cashless Desk">
+                          <input
+                            id="rd-tpa"
+                            value={tpa}
+                            onChange={(e) => setTpa(e.target.value)}
+                            className={input}
+                            placeholder="Medi Assist, Vidal, Paramount, Star In-house"
+                          />
+                        </Field>
+                      </>
+                    )}
                     <Field id="rd-expiry" text="Renewal / Expiry Date">
                       <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
                     </Field>
@@ -751,14 +941,15 @@ interface DetailRow {
 
 /** The secondary label / value pairs for a record, only for fields it actually has. */
 function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string): DetailRow[] {
-  const d = record.details ?? {};
+  const d = textDetails(record.details);
   const rows: DetailRow[] = [];
   const add = (rowLabel: string, value: string | undefined, badge = false) => {
     if (value && value.trim()) rows.push({ label: rowLabel, value: value.trim(), badge });
   };
   const nominee = record.nomineeName || (record.nomineeStatus ? NOMINEE_TEXT[record.nomineeStatus] : '');
 
-  add('Owner', ownerName);
+  const life = isLifePolicy(variant, record.category, record.subType);
+  if (!life) add('Owner', ownerName);
   switch (variant) {
     case 'aadhaar':
       add('Full Name', d.nameOnDoc);
@@ -779,9 +970,23 @@ function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string
       add('Nominee', nominee);
       break;
     case 'insurance':
-      add('Insurer', record.institutionOrIssuer);
-      add('Renewal / Expiry', record.expiryDate, true);
-      add('Nominee', nominee);
+      if (life) {
+        // The sum assured is the headline metric card above; premium, term and nominee follow it.
+        add('Annual Premium', d.annual_premium ? `${formatIndianCompact(Number(d.annual_premium)) ?? `₹${d.annual_premium}`} / year` : '');
+        add('Policy Term / Cover Till', d.policy_term);
+        add('Nominee', nominee);
+        add('Insurer', record.institutionOrIssuer);
+        add('Renewal / Expiry', record.expiryDate, true);
+        add('Owner', ownerName);
+      } else {
+        if (isHealthPolicy(variant, record.category)) {
+          add('TPA / Cashless Desk', d.tpa);
+          add('Plan Type', d.plan_type === 'individual' ? 'Individual' : d.plan_type === 'floater' ? 'Family Floater' : '');
+        }
+        add('Insurer', record.institutionOrIssuer);
+        add('Renewal / Expiry', record.expiryDate, true);
+        add('Nominee', nominee);
+      }
       break;
     default:
       add('Issuer', record.institutionOrIssuer);
@@ -855,6 +1060,16 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
   const number = record.accountOrPolicyNumber ?? '';
   const display = formatNumber(variant, number);
   const rows = detailRows(record, variant, ownerName);
+  const health = isHealthPolicy(variant, record.category);
+  const textExtras = textDetails(record.details);
+  const sumInsuredValue = health ? Number(textExtras.sum_insured) || 0 : 0;
+  const isIndividualPlan = textExtras.plan_type === 'individual';
+  const coveredNames = health
+    ? coveredIdsOf(record.details)
+        .map((id) => members.find((m) => m.id === id)?.name)
+        .filter((name): name is string => Boolean(name))
+    : [];
+  const sumAssuredValue = isLifePolicy(variant, record.category, record.subType) ? Number(textDetails(record.details).sum_assured) || 0 : 0;
 
   const copy = async () => {
     try {
@@ -867,26 +1082,7 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
     setTimeout(() => setCopyState('idle'), 2000);
   };
 
-  return (
-    <div className="flex max-h-[92vh] w-full flex-col overflow-hidden">
-      <DrawerHeader
-        variant={variant}
-        title={headerTitleFor(variant, record.subType)}
-        subtitle={headerSubtitleFor(variant, record.institutionOrIssuer ?? '', record.category)}
-      >
-        <button
-          type="button"
-          onClick={onEdit}
-          className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
-        >
-          <Pencil className="h-3 w-3" /> Edit
-        </button>
-        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON}>
-          <X className="h-4 w-4" />
-        </button>
-      </DrawerHeader>
-
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+  const identifierCard = (
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
           <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{PRIMARY_LABEL[variant]}</span>
           <div className="mt-1 flex items-center justify-between gap-3">
@@ -913,6 +1109,70 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
             )}
           </div>
         </div>
+  );
+
+  const healthTop = health ? (
+    <>
+      {sumInsuredValue > 0 && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Insured</span>
+          <p className="mt-0.5 text-2xl font-black text-emerald-400">
+            {formatIndianCompact(sumInsuredValue)} {isIndividualPlan ? 'Cover' : 'Floater Cover'}
+          </p>
+          <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumInsuredValue)}</p>
+        </div>
+      )}
+      {coveredNames.length > 0 && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            {isIndividualPlan ? 'Insured Member' : 'Covered Members'}
+          </span>
+          {isIndividualPlan ? (
+            <p className="mt-0.5 text-base text-zinc-100">{coveredNames[0]}</p>
+          ) : (
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {coveredNames.map((name) => (
+                <span key={name} className="rounded-full border border-emerald-500 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                  {name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {identifierCard}
+    </>
+  ) : null;
+
+  return (
+    <div className="flex max-h-[92vh] w-full flex-col overflow-hidden">
+      <DrawerHeader
+        variant={variant}
+        title={headerTitleFor(variant, record.subType)}
+        subtitle={headerSubtitleFor(variant, record.institutionOrIssuer ?? '', record.category)}
+      >
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
+        >
+          <Pencil className="h-3 w-3" /> Edit
+        </button>
+        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON}>
+          <X className="h-4 w-4" />
+        </button>
+      </DrawerHeader>
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+        {health ? healthTop : identifierCard}
+
+        {sumAssuredValue > 0 && (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Assured</span>
+            <p className="mt-0.5 text-2xl font-black text-emerald-400">{formatIndianCompact(sumAssuredValue)} Cover</p>
+            <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumAssuredValue)}</p>
+          </div>
+        )}
 
         {rows.map((row) => (
           <div key={row.label} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
