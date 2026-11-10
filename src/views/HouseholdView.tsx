@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Pencil, ShieldAlert } from 'lucide-react'
+import { Pencil, ShieldAlert } from 'lucide-react'
 import { db } from '../db'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
@@ -30,7 +30,7 @@ function ScoreBar({ score }: { score: number }) {
   )
 }
 
-export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
+export function HouseholdView({}: HouseholdViewProps) {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const records = useLiveQuery(() => db.household_records.toArray(), [])
