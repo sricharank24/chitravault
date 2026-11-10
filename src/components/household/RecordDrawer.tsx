@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FileText, Fingerprint, IdCard, Landmark, ShieldCheck, BookUser, Trash2, X } from 'lucide-react';
+import { BookUser, Check, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
-import { getAttachments } from '../../utils/attachments';
+import { getAttachments, useObjectUrls } from '../../utils/attachments';
+import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
@@ -44,11 +45,11 @@ interface VariantStyle {
 }
 
 const STYLES: Record<Variant, VariantStyle> = {
-  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'AADHAAR (UIDAI)', Icon: Fingerprint, button: 'bg-amber-500 text-zinc-950 hover:bg-amber-400' },
-  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN (INCOME TAX)', Icon: IdCard, button: 'bg-cyan-400 text-zinc-950 hover:bg-cyan-300' },
-  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'PASSPORT', Icon: BookUser, button: 'bg-yellow-400 text-zinc-950 hover:bg-yellow-300' },
-  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'BANK ACCOUNT', Icon: Landmark, button: 'bg-blue-500 text-white hover:bg-blue-400' },
-  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'INSURANCE', Icon: ShieldCheck, button: 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' },
+  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'bg-amber-500 text-zinc-950 hover:bg-amber-400' },
+  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'bg-cyan-400 text-zinc-950 hover:bg-cyan-300' },
+  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'bg-yellow-400 text-zinc-950 hover:bg-yellow-300' },
+  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'bg-blue-500 text-white hover:bg-blue-400' },
+  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' },
   generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400' },
 };
 
@@ -124,13 +125,54 @@ function Field({ id, text, children, hint }: { id: string; text: string; childre
   );
 }
 
+interface EditFormProps {
+  record?: HouseholdRecord;
+  defaults?: RecordDrawerProps['defaults'];
+  members: HouseholdMember[];
+  assets: HouseholdAsset[];
+  /** Cancel / close: back to the detail sheet for an existing record, or out of the drawer for a new one. */
+  onCancel: () => void;
+  onSaved: (saved: HouseholdRecord) => void;
+  onDeleted: () => void;
+}
+
+/** The identity strip: neutral surface, 4px accent edge, icon tile, short title (never truncated) and the right-hand actions. */
+function DrawerHeader({ variant, title, subtitle, children }: { variant: Variant; title: string; subtitle: string; children: React.ReactNode }) {
+  const style = STYLES[variant];
+  return (
+    <div className={`flex h-14 shrink-0 items-center gap-2.5 border border-l-4 border-zinc-800 bg-zinc-900/95 px-3 ${style.edge}`}>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${style.icon}`}>
+        <style.Icon className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block whitespace-nowrap text-sm font-bold leading-tight ${style.tag}`}>{title}</span>
+        <span className="block truncate text-[10px] font-medium text-zinc-400">{subtitle}</span>
+      </span>
+      <div className="flex shrink-0 items-center gap-1">{children}</div>
+    </div>
+  );
+}
+
+const CLOSE_BUTTON = 'shrink-0 rounded-lg p-2.5 text-zinc-400 hover:bg-zinc-800 hover:text-white touch-manipulation';
+
+function headerTitleFor(variant: Variant, subType: string): string {
+  return STYLES[variant].tagText || subTypeLabel(subType);
+}
+
+function headerSubtitleFor(variant: Variant, institution: string, category: HouseholdCategory): string {
+  if (variant === 'aadhaar' || variant === 'pan' || variant === 'passport') return 'Government of India';
+  if (variant === 'bank_account' || variant === 'insurance') {
+    return institution.trim() || (variant === 'bank_account' ? 'Choose a bank' : 'Enter the insurer');
+  }
+  return CATEGORY_LABELS[category];
+}
+
 /**
- * Bottom sheet for adding, viewing, editing, re-assigning and deleting a household record.
- * Each document type gets its own compact identity strip and only the fields that belong to it;
+ * Add / edit form for a household record. Each document type gets only the fields that belong to it;
  * fields a type doesn't show are left exactly as they were on the stored record.
  */
-export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, onClose }) => {
-  const isEditing = record !== undefined;
+const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, onCancel, onSaved, onDeleted }) => {
+  const isExisting = record !== undefined;
   const firstOwner = defaults?.ownerId ?? record?.ownerId ?? members[0]?.id ?? '';
   const ownerNameOf = (id: string) => members.find((m) => m.id === id)?.name ?? assets.find((a) => a.id === id)?.name ?? '';
 
@@ -301,7 +343,7 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
       saved.details = Object.keys(nextDetails).length > 0 ? nextDetails : undefined;
 
       await db.household_records.put(saved);
-      onClose();
+      onSaved(saved);
     } catch {
       setError('Could not save. Please try again.');
       setIsSaving(false);
@@ -311,35 +353,13 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
   const handleDelete = async () => {
     if (!record || !window.confirm(`Delete "${record.title}"? This cannot be undone.`)) return;
     await db.household_records.delete(record.id);
-    onClose();
+    onDeleted();
   };
 
   const owners = [
     ...members.map((m) => ({ id: m.id, text: `${m.name} (member)` })),
     ...assets.map((a) => ({ id: a.id, text: `${a.name} (${a.type})` })),
   ];
-
-  const headerTitle = style.tagText || subTypeLabel(subType).toUpperCase();
-  const headerSubtitle =
-    variant === 'aadhaar' || variant === 'pan' || variant === 'passport'
-      ? 'Government of India'
-      : variant === 'bank_account' || variant === 'insurance'
-        ? institution.trim() || (variant === 'bank_account' ? 'Choose a bank' : 'Enter the insurer')
-        : CATEGORY_LABELS[category];
-  const chip =
-    variant === 'aadhaar'
-      ? formatAadhaar(number) || '•••• •••• ••••'
-      : variant === 'pan'
-        ? number || '––––––––––'
-        : variant === 'passport'
-          ? number || '––––––––'
-          : variant === 'bank_account'
-            ? number
-              ? `••••${number.slice(-4)}`
-              : null
-            : variant === 'insurance'
-              ? number || null
-              : null;
 
   const nomineeField = (
     <>
@@ -362,40 +382,12 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:px-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isEditing ? 'Edit record' : 'Add record'}
-      onClick={onClose}
-    >
-      <form
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
-      >
-        <div className={`flex h-14 shrink-0 items-center gap-2.5 border border-l-4 border-zinc-800 bg-zinc-900/95 px-3 ${style.edge}`}>
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${style.icon}`}>
-            <style.Icon className="h-4 w-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className={`block truncate font-mono text-[11px] font-bold tracking-widest ${style.tag}`}>{headerTitle}</span>
-            <span className="block truncate text-[10px] font-medium text-zinc-400">{headerSubtitle}</span>
-          </span>
-          {chip && (
-            <span className="max-w-[42%] shrink-0 truncate rounded-md border border-zinc-700/80 bg-zinc-950 px-2.5 py-1 font-mono text-xs tracking-wider text-zinc-100">
-              {chip}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="shrink-0 rounded-lg p-2.5 text-zinc-400 hover:bg-zinc-800 hover:text-white touch-manipulation"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <form onSubmit={handleSubmit} className="flex max-h-[92vh] w-full flex-col overflow-hidden">
+      <DrawerHeader variant={variant} title={headerTitleFor(variant, subType)} subtitle={headerSubtitleFor(variant, institution, category)}>
+        <button type="button" onClick={onCancel} aria-label={isExisting ? 'Cancel edit' : 'Close'} className={CLOSE_BUTTON}>
+          <X className="h-4 w-4" />
+        </button>
+      </DrawerHeader>
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           {error && (
@@ -705,35 +697,289 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
           </details>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
-          {isEditing && (
+        <div className="flex shrink-0 flex-col gap-2 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
+          {isExisting && (
             <button
               type="button"
               onClick={handleDelete}
               disabled={isSaving}
-              aria-label="Delete record"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-rose-500/40 text-rose-400 active:bg-rose-950/50 touch-manipulation"
+              className="flex h-11 items-center justify-center gap-2 rounded-lg border border-rose-500/40 text-sm font-semibold text-rose-400 active:bg-rose-950/50 touch-manipulation"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" /> Delete Record
             </button>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            className="h-12 flex-1 rounded-lg px-4 text-sm font-semibold text-zinc-400 active:bg-zinc-900 touch-manipulation"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className={`h-12 flex-[2] rounded-lg px-4 text-sm font-bold disabled:opacity-60 touch-manipulation ${style.button}`}
-          >
-            {isSaving ? 'Saving…' : 'Save Record'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSaving}
+              className="h-12 flex-1 rounded-lg px-4 text-sm font-semibold text-zinc-400 active:bg-zinc-900 touch-manipulation"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className={`h-12 flex-[2] rounded-lg px-4 text-sm font-bold disabled:opacity-60 touch-manipulation ${style.button}`}
+            >
+              {isSaving ? 'Saving…' : isExisting ? 'Save Changes' : 'Save Record'}
+            </button>
+          </div>
         </div>
       </form>
+  );
+};
+
+// --- Read-first detail sheet ---------------------------------------------------
+
+const PRIMARY_LABEL: Record<Variant, string> = {
+  aadhaar: 'Aadhaar Number',
+  pan: 'PAN Number',
+  passport: 'Passport Number',
+  bank_account: 'Account Number',
+  insurance: 'Policy Number',
+  generic: 'Number',
+};
+
+const NOMINEE_TEXT: Record<NomineeStatus, string> = { registered: 'Registered', missing: 'Missing', na: 'Not applicable' };
+
+interface DetailRow {
+  label: string;
+  value: string;
+  badge?: boolean;
+}
+
+/** The secondary label / value pairs for a record, only for fields it actually has. */
+function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string): DetailRow[] {
+  const d = record.details ?? {};
+  const rows: DetailRow[] = [];
+  const add = (rowLabel: string, value: string | undefined, badge = false) => {
+    if (value && value.trim()) rows.push({ label: rowLabel, value: value.trim(), badge });
+  };
+  const nominee = record.nomineeName || (record.nomineeStatus ? NOMINEE_TEXT[record.nomineeStatus] : '');
+
+  add('Owner', ownerName);
+  switch (variant) {
+    case 'aadhaar':
+      add('Full Name', d.nameOnDoc);
+      add('Linked Mobile', d.linkedMobile ? `+91 ${d.linkedMobile}` : '');
+      break;
+    case 'pan':
+      add('Full Name', d.nameOnDoc);
+      add("Father's Name", d.fatherName);
+      break;
+    case 'passport':
+      add('Place of Issue', d.placeOfIssue);
+      add('Date of Issue', d.issueDate);
+      add('Date of Expiry', record.expiryDate, true);
+      break;
+    case 'bank_account':
+      add('Bank', record.institutionOrIssuer);
+      add('IFSC Code', d.ifsc);
+      add('Nominee', nominee);
+      break;
+    case 'insurance':
+      add('Insurer', record.institutionOrIssuer);
+      add('Renewal / Expiry', record.expiryDate, true);
+      add('Nominee', nominee);
+      break;
+    default:
+      add('Issuer', record.institutionOrIssuer);
+      add('Expiry', record.expiryDate, true);
+      add('Nominee', nominee);
+  }
+  add('Filed under', `${CATEGORY_LABELS[record.category]} · ${subTypeLabel(record.subType)}`);
+  add('Notes', record.notes);
+  return rows;
+}
+
+function extensionOf(blob: Blob): string {
+  return blob.type === 'application/pdf' ? 'pdf' : (blob.type.split('/')[1] ?? 'bin').replace('jpeg', 'jpg');
+}
+
+/** Thumbnails (tap for the full-size preview) with an Open and a Download action for each file. */
+function AttachmentCard({ blobs, title }: { blobs: Blob[]; title: string }) {
+  const urls = useObjectUrls(blobs);
+  if (blobs.length === 0) return null;
+  const action =
+    'flex h-10 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation';
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Attached documents</span>
+      <AttachmentGallery attachments={blobs} title={title} />
+      <div className="flex flex-col gap-1.5">
+        {blobs.map((blob, index) => (
+          <div key={index} className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-zinc-400">
+              {blob.type === 'application/pdf' ? 'PDF' : 'Photo'} {index + 1}
+            </span>
+            {urls[index] && (
+              <span className="flex gap-1.5">
+                <a href={urls[index]} target="_blank" rel="noopener noreferrer" className={action}>
+                  <ExternalLink className="h-3.5 w-3.5" /> Open
+                </a>
+                <a href={urls[index]} download={`${title}-${index + 1}.${extensionOf(blob)}`} className={action}>
+                  <Download className="h-3.5 w-3.5" /> Download
+                </a>
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface DetailSheetProps {
+  record: HouseholdRecord;
+  members: HouseholdMember[];
+  assets: HouseholdAsset[];
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+/** What opening an existing record shows: the identifier up front with a Copy button, then the details. No inputs, so no keyboard. */
+function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetProps) {
+  const variant = variantOf(record.subType);
+  const style = STYLES[variant];
+  const ownerName = members.find((m) => m.id === record.ownerId)?.name ?? assets.find((a) => a.id === record.ownerId)?.name ?? '';
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const legacyDoc = useLiveQuery(
+    async () => (record.legacyDocumentId ? ((await db.documents.get(Number(record.legacyDocumentId))) ?? null) : null),
+    [record.legacyDocumentId],
+    null,
+  );
+  const blobs = [...(legacyDoc ? getAttachments(legacyDoc) : []), ...(record.attachments ?? [])];
+
+  const number = record.accountOrPolicyNumber ?? '';
+  const display = formatNumber(variant, number);
+  const rows = detailRows(record, variant, ownerName);
+
+  const copy = async () => {
+    try {
+      // The raw number: no grouping spaces, so it pastes cleanly into a form.
+      await navigator.clipboard.writeText(number.replace(/\s+/g, ''));
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+    setTimeout(() => setCopyState('idle'), 2000);
+  };
+
+  return (
+    <div className="flex max-h-[92vh] w-full flex-col overflow-hidden">
+      <DrawerHeader
+        variant={variant}
+        title={headerTitleFor(variant, record.subType)}
+        subtitle={headerSubtitleFor(variant, record.institutionOrIssuer ?? '', record.category)}
+      >
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
+        >
+          <Pencil className="h-3 w-3" /> Edit
+        </button>
+        <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON}>
+          <X className="h-4 w-4" />
+        </button>
+      </DrawerHeader>
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{PRIMARY_LABEL[variant]}</span>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            {number ? (
+              <span className="min-w-0 break-all font-mono text-2xl font-bold tracking-wider text-zinc-100">{display}</span>
+            ) : (
+              <span className="font-mono text-sm text-zinc-500">[ NO NUMBER ON FILE ]</span>
+            )}
+            {number && (
+              <button
+                type="button"
+                onClick={copy}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-bold touch-manipulation ${
+                  copyState === 'copied'
+                    ? 'border-emerald-500 bg-emerald-950/50 text-emerald-300'
+                    : copyState === 'failed'
+                      ? 'border-rose-500 bg-rose-950/50 text-rose-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:text-white'
+                }`}
+              >
+                {copyState === 'copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copyState === 'copied' ? 'Copied!' : copyState === 'failed' ? 'Copy failed' : 'Copy'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {rows.map((row) => (
+          <div key={row.label} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{row.label}</span>
+            <div className="mt-0.5 flex items-center justify-between gap-2">
+              <span className="min-w-0 whitespace-pre-wrap break-words text-base text-zinc-100">{row.value}</span>
+              {row.badge && <ExpiryBadge expiryDate={row.value} />}
+            </div>
+          </div>
+        ))}
+
+        <AttachmentCard blobs={blobs} title={record.title} />
+      </div>
+
+      <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
+        <button type="button" onClick={onClose} className={`h-12 w-full rounded-lg px-4 text-sm font-bold touch-manipulation ${style.button}`}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Bottom sheet for household records. An existing record opens read-first, as a detail sheet; Edit switches to
+ * the form. A new record goes straight to the form. Saving an existing record returns to the (updated) detail sheet.
+ */
+export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, onClose }) => {
+  // The record as last saved: the prop is a snapshot from when the drawer opened.
+  const [current, setCurrent] = useState(record);
+  const [isEditing, setIsEditing] = useState(record === undefined);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:px-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={current ? (isEditing ? 'Edit record' : 'Record details') : 'Add record'}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
+      >
+        {current && !isEditing ? (
+          <DetailSheet record={current} members={members} assets={assets} onEdit={() => setIsEditing(true)} onClose={onClose} />
+        ) : (
+          <EditForm
+            // Re-mount on every entry to edit mode so a cancelled edit never leaves stale input behind.
+            key={current ? `edit-${current.updatedAt}` : 'new'}
+            record={current}
+            defaults={defaults}
+            members={members}
+            assets={assets}
+            onCancel={() => (current ? setIsEditing(false) : onClose())}
+            onSaved={(saved) => {
+              if (current) {
+                setCurrent(saved);
+                setIsEditing(false);
+              } else {
+                onClose();
+              }
+            }}
+            onDeleted={onClose}
+          />
+        )}
+      </div>
     </div>
   );
 };
