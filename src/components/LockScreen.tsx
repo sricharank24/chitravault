@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Delete, Fingerprint, Phone, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '../db'
+import { extractEmergencyData } from '../services/emergencySync'
+import { toTelHref } from '../utils/phone'
 import {
   authenticateBiometrics,
   clearFailedAttempts,
@@ -68,16 +70,21 @@ function Keypad({ onDigit, onBackspace, onClear, disabled }: { onDigit: (d: stri
 
 /** Read-only emergency sheet reachable without unlocking. Shows only medical + health-insurance essentials — never IDs, vehicles, or financial records. */
 function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
+  const householdMembers = useLiveQuery(() => db.household_members.toArray(), [])
+  const householdRecords = useLiveQuery(() => db.household_records.toArray(), [])
+  const householdAssets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const emergency = extractEmergencyData(householdMembers ?? [], householdRecords ?? [], householdAssets ?? [])
   const contacts = useLiveQuery(() => db.contacts.toArray(), []) ?? []
   const documents = useLiveQuery(() => db.documents.toArray(), []) ?? []
   const profiles = documents.filter((doc) => doc.recordType === 'health_profile')
   const policies = documents.filter((doc) => doc.insuranceKind === 'health')
-  const members = documents.filter((doc) => doc.recordType === 'household_member')
+  // Older, pre-household-model entries still show if they exist.
+  const legacyMembers = documents.filter((doc) => doc.recordType === 'household_member')
 
   const call = (phone: string, label: string) => (
     <a
       key={`${label}-${phone}`}
-      href={`tel:${phone}`}
+      href={toTelHref(phone)}
       className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-3 py-3 font-mono text-xs uppercase tracking-wider text-amber-400"
     >
       <Phone className="h-3.5 w-3.5 shrink-0" />
@@ -109,9 +116,37 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
       </section>
 
       <section>
-        <h2 className={heading}>Blood Groups</h2>
-        {profiles.some((p) => p.bloodGroup) ? (
+        <h2 className={heading}>Household Vitals</h2>
+        {emergency.vitals.length === 0 && legacyMembers.length === 0 && !profiles.some((p) => p.bloodGroup) ? (
+          <p className="text-xs text-zinc-500">No household members on file.</p>
+        ) : (
           <div className="flex flex-col gap-2">
+            {emergency.vitals.map((v) => (
+              <div key={v.memberId} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-zinc-100">{v.name}</p>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">{v.relationship}</p>
+                  </div>
+                  <span className="shrink-0 rounded bg-red-950/60 px-2 py-1 font-mono text-base font-bold text-red-400">{v.bloodGroup ?? '—'}</span>
+                </div>
+                <p className="whitespace-pre-wrap text-xs text-zinc-300">{v.notes.length > 0 ? v.notes.join('\n') : 'No medical notes on file.'}</p>
+              </div>
+            ))}
+            {legacyMembers.map((member) => (
+              <div key={`legacy-${member.id}`} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-zinc-100">{member.title}</p>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">{member.details?.relationship || '—'}</p>
+                  </div>
+                  <span className="shrink-0 rounded bg-red-950/60 px-2 py-1 font-mono text-base font-bold text-red-400">
+                    {member.details?.bloodGroup || '—'}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap text-xs text-zinc-300">{member.details?.medicalAlertNotes || 'No medical notes on file.'}</p>
+              </div>
+            ))}
             {profiles
               .filter((p) => p.bloodGroup)
               .map((p) => (
@@ -121,42 +156,23 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
                 </div>
               ))}
           </div>
-        ) : (
-          <p className="text-xs text-zinc-500">No blood group on file.</p>
-        )}
-      </section>
-
-      <section>
-        <h2 className={heading}>Household Medical Cards</h2>
-        {members.length === 0 ? (
-          <p className="text-xs text-zinc-500">No household members on file.</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {members.map((member) => (
-              <div key={member.id} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-100">{member.title}</p>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                      {member.details?.relationship || '—'}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded bg-red-950/60 px-2 py-1 font-mono text-base font-bold text-red-400">
-                    {member.details?.bloodGroup || '—'}
-                  </span>
-                </div>
-                <p className="whitespace-pre-wrap text-xs text-zinc-300">
-                  {member.details?.medicalAlertNotes || 'No medical notes on file.'}
-                </p>
-              </div>
-            ))}
-          </div>
         )}
       </section>
 
       <section>
         <h2 className={heading}>Cashless Health Insurance</h2>
-        {policies.length === 0 ? (
+        {emergency.health ? (
+          <div className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
+            <p className="text-sm font-semibold text-zinc-100">{emergency.health.insurer}</p>
+            <p className="font-mono text-sm text-zinc-300">Policy: {emergency.health.policyNumber || '—'}</p>
+            {emergency.health.tpaDesk && <p className="font-mono text-xs text-zinc-400">TPA desk: {emergency.health.tpaDesk}</p>}
+            {emergency.health.helplines.length > 0 ? (
+              emergency.health.helplines.map((n) => call(n, '24x7 Cashless Helpline'))
+            ) : (
+              emergency.health.helplineText && <p className="font-mono text-xs text-zinc-300">Helpline: {emergency.health.helplineText}</p>
+            )}
+          </div>
+        ) : policies.length === 0 ? (
           <p className="text-xs text-zinc-500">No health policy on file.</p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -165,6 +181,34 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
                 <p className="text-sm font-semibold text-zinc-100">{policy.title}</p>
                 <p className="font-mono text-sm text-zinc-300">Policy: {policy.documentNumber || '—'}</p>
                 {policy.emergencyPhone && call(policy.emergencyPhone, 'TPA Helpline')}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className={heading}>Vehicle RSA &amp; Roadside</h2>
+        {emergency.rsa.length === 0 ? (
+          <p className="text-xs text-zinc-500">No vehicle insurance on file.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {emergency.rsa.map((card) => (
+              <div key={card.recordId} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-semibold text-zinc-100">{card.vehicleName}</p>
+                  {card.vehicleReg && (
+                    <span className="shrink-0 rounded bg-zinc-950 px-2 py-1 font-mono text-sm font-bold tracking-wider text-zinc-100">{card.vehicleReg}</span>
+                  )}
+                </div>
+                <p className="font-mono text-xs text-zinc-400">
+                  {card.insurer} · Policy: {card.policyNumber || '—'}
+                </p>
+                {card.helplines.length > 0 ? (
+                  card.helplines.map((n) => call(n, '24x7 RSA Helpline'))
+                ) : (
+                  card.helplineText && <p className="font-mono text-xs text-zinc-300">RSA: {card.helplineText}</p>
+                )}
               </div>
             ))}
           </div>

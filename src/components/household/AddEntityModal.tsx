@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { db } from '../../db';
+import { countOwnedRecords, deleteHouseholdMember } from '../../utils/householdMembers';
 import type { AssetType, BloodGroup, HouseholdAsset, HouseholdMember, MemberRole } from '../../types/household';
 import { ActionButton } from '../ui/ActionButton';
 import { newId, ROLE_LABELS } from './householdConfig';
 
 type AddEntityModalProps =
-  | { type: 'member'; existing?: HouseholdMember; onSaved: (id: string) => void; onClose: () => void }
+  | { type: 'member'; existing?: HouseholdMember; /** Set when this is the only member, who can't be removed. */ isLastMember?: boolean; onSaved: (id: string) => void; onDeleted?: () => void; onClose: () => void }
   | { type: 'asset'; existing?: HouseholdAsset; onSaved: (id: string) => void; onClose: () => void };
 
 const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'UNKNOWN'];
@@ -32,6 +33,26 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
   const [identifier, setIdentifier] = useState(asset?.identifier ?? '');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // Delete flow: null = not asked yet; a number = confirming, with that many records owned.
+  const [confirmingOwned, setConfirmingOwned] = useState<number | null>(null);
+
+  const askToDelete = async () => {
+    if (!member) return;
+    setConfirmingOwned(await countOwnedRecords(member.id));
+  };
+
+  const confirmDelete = async () => {
+    if (!member || props.type !== 'member') return;
+    setIsSaving(true);
+    try {
+      await deleteHouseholdMember(member.id);
+      props.onDeleted?.();
+    } catch {
+      setError('Could not remove this member. Nothing was changed.');
+      setConfirmingOwned(null);
+      setIsSaving(false);
+    }
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -185,9 +206,54 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
           </>
         )}
 
-        <ActionButton type="submit" disabled={isSaving} className="w-full rounded">
+        <ActionButton type="submit" disabled={isSaving || confirmingOwned !== null} className="w-full rounded">
           {isSaving ? 'Saving…' : isEditing ? '[ Save Changes ]' : `[ Add ${type === 'member' ? 'Member' : 'Asset'} ]`}
         </ActionButton>
+
+        {member && props.type === 'member' && (
+          <div className="mt-1 flex flex-col gap-2 border-t border-zinc-800 pt-3">
+            {confirmingOwned === null ? (
+              props.isLastMember ? (
+                <p className="font-mono text-[11px] text-zinc-500">The only household member can&apos;t be removed.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={askToDelete}
+                  disabled={isSaving}
+                  className="flex h-11 items-center justify-center rounded-lg border border-rose-500/40 text-sm font-semibold text-rose-400 active:bg-rose-950/50 touch-manipulation"
+                >
+                  Delete Member
+                </button>
+              )
+            ) : (
+              <div role="alertdialog" aria-label="Confirm member deletion" className="flex flex-col gap-2 rounded-lg border border-rose-500/50 bg-rose-950/30 p-3">
+                <p className="text-sm text-rose-200">
+                  {confirmingOwned > 0
+                    ? `This member owns ${confirmingOwned} record${confirmingOwned === 1 ? '' : 's'}. Are you sure you want to delete them? The records will be preserved as unassigned.`
+                    : 'Delete this household member?'}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingOwned(null)}
+                    disabled={isSaving}
+                    className="h-11 flex-1 rounded-lg px-3 text-sm font-semibold text-zinc-300 active:bg-zinc-900 touch-manipulation"
+                  >
+                    Keep Member
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmDelete}
+                    disabled={isSaving}
+                    className="h-11 flex-1 rounded-lg bg-rose-500 px-3 text-sm font-bold text-white active:bg-rose-400 disabled:opacity-60 touch-manipulation"
+                  >
+                    {isSaving ? 'Removing…' : 'Delete'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </form>
     </div>
   );

@@ -6,7 +6,6 @@ import { QRCodeSVG } from 'qrcode.react'
 import { Camera, Check, Copy, Phone, Printer, QrCode, RefreshCw, ShieldCheck } from 'lucide-react'
 import { db } from '../db'
 import { ActionButton } from '../components/ui/ActionButton'
-import { BackupPanel } from '../components/settings/BackupPanel'
 import { QrScannerPanel } from '../components/QrScannerPanel'
 import { generateMnemonic } from '../utils/mnemonic'
 import { generateVaultQR, restoreVaultFromQR, VaultBackupError } from '../utils/vaultBackup'
@@ -454,12 +453,6 @@ export function ContinuityView() {
             </p>
           )}
         </div>
-      </section>
-
-      {/* Section 4: legacy digital JSON backup, kept alongside the new paper flow */}
-      <section className="flex flex-col gap-3 text-left print:hidden">
-        <h2 className="text-left text-sm font-semibold uppercase tracking-wide text-gray-400">Digital JSON Backup</h2>
-        <BackupPanel />
       </section>
 
       {/*

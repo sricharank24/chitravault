@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookUser, Check, Loader2, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BookUser, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
@@ -11,6 +11,7 @@ import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
 import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocrWorker';
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
+import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
@@ -20,6 +21,8 @@ interface RecordDrawerProps {
   defaults?: { ownerId: string; category?: HouseholdCategory; subType?: string };
   members: HouseholdMember[];
   assets: HouseholdAsset[];
+  /** The member whose page the record was opened from: their own TPA id is highlighted on a floater policy. */
+  viewerId?: string;
   onClose: () => void;
 }
 
@@ -108,6 +111,18 @@ function textDetails(details: HouseholdRecord['details']): Record<string, string
 function coveredIdsOf(details: HouseholdRecord['details']): string[] {
   const value = (details ?? {}).covered_members;
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+const isIndividualPlanOf = (record: HouseholdRecord) => record.details?.plan_type === 'individual';
+
+/** Each covered member's own TPA / beneficiary id on a floater policy (member id → id). */
+function memberTpaIdsOf(details: HouseholdRecord['details']): Record<string, string> {
+  const value = (details ?? {}).member_tpa_ids;
+  const out: Record<string, string> = {};
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [id, tpaId] of Object.entries(value)) if (typeof tpaId === 'string' && tpaId.trim()) out[id] = tpaId.trim();
+  }
+  return out;
 }
 
 const subTypeLabel = (subType: string) => {
@@ -250,8 +265,10 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   });
   // Until the user picks members, the covered member simply follows the owner.
   const [coveredTouched, setCoveredTouched] = useState(coveredIdsOf(record?.details).length > 0);
+  const [memberTpaIds, setMemberTpaIds] = useState<Record<string, string>>(() => memberTpaIdsOf(record?.details));
   const [sumInsured, setSumInsured] = useState(digits(details.sum_insured ?? '', 12));
   const [tpa, setTpa] = useState(details.tpa ?? '');
+  const [tollFree, setTollFree] = useState(details.toll_free ?? '');
   const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
   const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
   const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
@@ -418,6 +435,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number.trim() || undefined;
         saved.expiryDate = expiry || undefined;
+        setDetail('toll_free', tollFree);
         if (isLifePolicy(variant, category, subType)) {
           setDetail('sum_assured', sumAssured);
           setDetail('annual_premium', annualPremium);
@@ -431,6 +449,13 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
           const ids = covered.filter((id) => members.some((m) => m.id === id));
           if (ids.length > 0) nextDetails.covered_members = planType === 'individual' ? ids.slice(0, 1) : ids;
           else delete nextDetails.covered_members;
+          // Per-member ids only make sense for a floater, and only for members still on the policy.
+          const tpaIds: Record<string, string> = {};
+          if (planType === 'floater') {
+            for (const id of ids) if (memberTpaIds[id]?.trim()) tpaIds[id] = memberTpaIds[id].trim();
+          }
+          if (Object.keys(tpaIds).length > 0) nextDetails.member_tpa_ids = tpaIds;
+          else delete nextDetails.member_tpa_ids;
         }
       } else {
         saved.institutionOrIssuer = institution.trim() || undefined;
@@ -482,6 +507,8 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     ...members.map((m) => ({ id: m.id, text: `${m.name} (member)` })),
     ...assets.map((a) => ({ id: a.id, text: `${a.name} (${a.type})` })),
   ];
+  // A record whose owner was removed keeps its (now unknown) owner until the user picks a new one.
+  if (!owners.some((o) => o.id === ownerId)) owners.unshift({ id: ownerId, text: 'Unassigned' });
 
   const nomineeField = (
     <>
@@ -861,6 +888,21 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                             })}
                           </div>
                         </div>
+                        {planType === 'floater' &&
+                          members
+                            .filter((m) => covered.includes(m.id))
+                            .map((m) => (
+                              <Field key={m.id} id={`rd-tpa-id-${m.id}`} text={`TPA / Member ID for ${m.name}`}>
+                                <input
+                                  id={`rd-tpa-id-${m.id}`}
+                                  value={memberTpaIds[m.id] ?? ''}
+                                  onChange={(e) => setMemberTpaIds((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                                  className={`${input} font-mono`}
+                                  placeholder="MA ID / Beneficiary ID"
+                                  autoComplete="off"
+                                />
+                              </Field>
+                            ))}
                         <Field
                           id="rd-sum-insured"
                           text="Base Sum Insured"
@@ -888,6 +930,21 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                         </Field>
                       </>
                     )}
+                    <Field
+                      id="rd-toll-free"
+                      text="Emergency Helpline / Toll-Free Number"
+                      hint={<span className="text-[11px] text-zinc-500">24x7 claims and cashless hospitalization desk</span>}
+                    >
+                      <input
+                        id="rd-toll-free"
+                        type="tel"
+                        inputMode="tel"
+                        value={tollFree}
+                        onChange={(e) => setTollFree(e.target.value)}
+                        className={`${input} font-mono`}
+                        placeholder="e.g. 1800 425 2255 or 1800 102 4477"
+                      />
+                    </Field>
                     <Field id="rd-expiry" text="Renewal / Expiry Date">
                       <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
                     </Field>
@@ -1129,12 +1186,13 @@ interface DetailSheetProps {
   record: HouseholdRecord;
   members: HouseholdMember[];
   assets: HouseholdAsset[];
+  viewerId?: string;
   onEdit: () => void;
   onClose: () => void;
 }
 
 /** What opening an existing record shows: the identifier up front with a Copy button, then the details. No inputs, so no keyboard. */
-function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetProps) {
+function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: DetailSheetProps) {
   const variant = variantOf(record.subType);
   const style = STYLES[variant];
   const ownerName = members.find((m) => m.id === record.ownerId)?.name ?? assets.find((a) => a.id === record.ownerId)?.name ?? '';
@@ -1154,11 +1212,16 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
   const textExtras = textDetails(record.details);
   const sumInsuredValue = health ? Number(textExtras.sum_insured) || 0 : 0;
   const isIndividualPlan = textExtras.plan_type === 'individual';
-  const coveredNames = health
-    ? coveredIdsOf(record.details)
-        .map((id) => members.find((m) => m.id === id)?.name)
-        .filter((name): name is string => Boolean(name))
+  const tpaIdOf = memberTpaIdsOf(record.details);
+  const covered = health
+    ? coveredIdsOf(record.details).flatMap((id) => {
+        const name = members.find((m) => m.id === id)?.name;
+        return name ? [{ id, name, tpaId: tpaIdOf[id] as string | undefined }] : [];
+      })
     : [];
+  const hasMemberIds = !isIndividualPlanOf(record) && covered.some((c) => c.tpaId);
+  const viewer = covered.find((c) => c.id === viewerId && c.tpaId);
+  const [viewerCopied, setViewerCopied] = useState(false);
   const sumAssuredValue = isLifePolicy(variant, record.category, record.subType) ? Number(textDetails(record.details).sum_assured) || 0 : 0;
 
   const copy = async () => {
@@ -1201,6 +1264,33 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
         </div>
   );
 
+  const helplines = variant === 'insurance' ? extractPhoneNumbers(textExtras.toll_free ?? '') : [];
+  const tollFreeCard =
+    variant === 'insurance' && (textExtras.toll_free ?? '').trim() ? (
+      <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Emergency Helpline</span>
+        <div className="mt-1 flex items-center gap-2 text-zinc-100">
+          <Phone className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <span className="min-w-0 break-words font-mono text-lg font-bold">{(textExtras.toll_free ?? '').trim()}</span>
+        </div>
+        <p className="text-[11px] text-zinc-400">24x7 Claim / Cashless Desk</p>
+        {helplines.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {helplines.slice(0, 3).map((number) => (
+              <a
+                key={number}
+                href={toTelHref(number)}
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 text-sm font-bold text-zinc-950 active:bg-emerald-400 touch-manipulation"
+              >
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                Call{helplines.length > 1 ? ` ${number}` : ''}
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : null;
+
   const healthTop = health ? (
     <>
       {sumInsuredValue > 0 && (
@@ -1212,18 +1302,53 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
           <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumInsuredValue)}</p>
         </div>
       )}
-      {coveredNames.length > 0 && (
+      {viewer && (
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">
+            TPA / Member ID · {viewer.name}
+          </span>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <span className="min-w-0 break-all font-mono text-xl font-bold tracking-wider text-zinc-100">{viewer.tpaId}</span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(viewer.tpaId ?? '');
+                  setViewerCopied(true);
+                  setTimeout(() => setViewerCopied(false), 2000);
+                } catch {
+                  // Clipboard blocked: the id is on screen to read out.
+                }
+              }}
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-zinc-900 px-3.5 text-sm font-bold text-emerald-300 touch-manipulation"
+            >
+              {viewerCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {viewerCopied ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+        </div>
+      )}
+      {covered.length > 0 && (
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
           <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">
             {isIndividualPlan ? 'Insured Member' : 'Covered Members'}
           </span>
           {isIndividualPlan ? (
-            <p className="mt-0.5 text-base text-zinc-100">{coveredNames[0]}</p>
+            <p className="mt-0.5 text-base text-zinc-100">{covered[0].name}</p>
+          ) : hasMemberIds ? (
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {covered.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5">
+                  <span className="text-sm font-medium text-emerald-300">{c.name}</span>
+                  <span className="break-all font-mono text-xs text-zinc-200">{c.tpaId ?? '—'}</span>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="mt-1.5 flex flex-wrap gap-2">
-              {coveredNames.map((name) => (
-                <span key={name} className="rounded-full border border-emerald-500 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
-                  {name}
+              {covered.map((c) => (
+                <span key={c.id} className="rounded-full border border-emerald-500 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                  {c.name}
                 </span>
               ))}
             </div>
@@ -1231,6 +1356,7 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
         </div>
       )}
       {identifierCard}
+      {tollFreeCard}
     </>
   ) : null;
 
@@ -1254,7 +1380,12 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
       </DrawerHeader>
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {health ? healthTop : identifierCard}
+        {health ? healthTop : (
+          <>
+            {identifierCard}
+            {tollFreeCard}
+          </>
+        )}
 
         {sumAssuredValue > 0 && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
@@ -1290,7 +1421,7 @@ function DetailSheet({ record, members, assets, onEdit, onClose }: DetailSheetPr
  * Bottom sheet for household records. An existing record opens read-first, as a detail sheet; Edit switches to
  * the form. A new record goes straight to the form. Saving an existing record returns to the (updated) detail sheet.
  */
-export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, onClose }) => {
+export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, viewerId, onClose }) => {
   // The record as last saved: the prop is a snapshot from when the drawer opened.
   const [current, setCurrent] = useState(record);
   const [isEditing, setIsEditing] = useState(record === undefined);
@@ -1308,7 +1439,7 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
         className="flex w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
       >
         {current && !isEditing ? (
-          <DetailSheet record={current} members={members} assets={assets} onEdit={() => setIsEditing(true)} onClose={onClose} />
+          <DetailSheet record={current} members={members} assets={assets} viewerId={viewerId} onEdit={() => setIsEditing(true)} onClose={onClose} />
         ) : (
           <EditForm
             // Re-mount on every entry to edit mode so a cancelled edit never leaves stale input behind.

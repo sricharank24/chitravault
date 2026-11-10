@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Pencil, ShieldAlert } from 'lucide-react'
+import { Pencil, ShieldAlert } from 'lucide-react'
 import { db } from '../db'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
@@ -9,12 +9,8 @@ import { AssetStrip } from '../components/household/AssetStrip'
 import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
+import { recordsForMember } from '../utils/floater'
 import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
-
-interface HouseholdViewProps {
-  /** Opens the older flat document vault, which still holds everything saved before the household model. */
-  onOpenLegacy: () => void
-}
 
 type DrawerState = { record?: HouseholdRecord; defaults?: { ownerId: string; category?: HouseholdCategory; subType?: string } } | null
 type EntityModalState = { type: 'member'; existing?: HouseholdMember } | { type: 'asset'; existing?: HouseholdAsset } | null
@@ -30,13 +26,18 @@ function ScoreBar({ score }: { score: number }) {
   )
 }
 
-export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
+export function HouseholdView() {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const records = useLiveQuery(() => db.household_records.toArray(), [])
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const showToast = (message: string) => {
+    setToast(message)
+    setTimeout(() => setToast(null), 2500)
+  }
 
   const loaded = members !== undefined && assets !== undefined && records !== undefined
   const memberList = useMemo(() => [...(members ?? [])].sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary))), [members])
@@ -46,6 +47,9 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
   const { reports, recordsByOwner } = useMemo(() => {
     const byOwner = new Map<string, HouseholdRecord[]>()
     for (const record of recordList) byOwner.set(record.ownerId, [...(byOwner.get(record.ownerId) ?? []), record])
+    // A member's page also lists floater policies owned by someone else that cover them, and those count
+    // toward their readiness (a child on a parent's family floater is covered, not a gap).
+    for (const member of memberList) byOwner.set(member.id, recordsForMember(member.id, recordList))
     const map = new Map<string, ReadinessReport>()
     for (const member of memberList) map.set(member.id, auditMemberReadiness(member, byOwner.get(member.id) ?? []))
     for (const asset of assetList) map.set(asset.id, auditAssetReadiness(asset, byOwner.get(asset.id) ?? []))
@@ -72,6 +76,9 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
   const sectionCategories = new Set(sections.flatMap((s) => s.categories))
   // Records whose category doesn't suit this entity (e.g. a vehicle paper still filed under a person) stay visible here.
   const unfiled = entityRecords.filter((r) => !sectionCategories.has(r.category))
+  // Records whose owner no longer exists (a deleted member's, for instance): kept, and listed here until re-assigned.
+  const ownerIds = new Set([...memberList.map((m) => m.id), ...assetList.map((a) => a.id)])
+  const unassigned = recordList.filter((r) => !ownerIds.has(r.ownerId))
 
   const urgent = (report?.gaps ?? [])
     .filter((g) => g.severity === 'critical' || (g.severity === 'warning' && /renew|expired/i.test(g.message)))
@@ -193,6 +200,7 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
                 // Re-mount when switching entity so each starts open/closed according to its own gaps.
                 key={`${activeId}:${section.id}`}
                 title={section.title}
+                viewerId={activeMember?.id}
                 records={entityRecords.filter((r) => section.categories.includes(r.category))}
                 gaps={gapsFor(section.categories)}
                 summary={
@@ -217,6 +225,7 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
               <ShieldAccordion
                 key={`${activeId}:unfiled`}
                 title="Unassigned Papers"
+                viewerId={activeMember?.id}
                 records={unfiled}
                 gaps={[]}
                 hint="These belong to a vehicle or property — open one and change its Owner."
@@ -229,19 +238,47 @@ export function HouseholdView({ onOpenLegacy }: HouseholdViewProps) {
 
       {!activeId && <p className="py-8 text-center text-sm text-gray-500">No household members yet.</p>}
 
-      <button
-        type="button"
-        onClick={onOpenLegacy}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded border border-zinc-800 font-mono text-[11px] uppercase tracking-wider text-zinc-500 hover:text-zinc-300 touch-manipulation"
-      >
-        <Archive className="h-3.5 w-3.5" /> Open legacy document vault
-      </button>
+      {unassigned.length > 0 && (
+        <ShieldAccordion
+          key={`unassigned:${unassigned.length}`}
+          title="Unassigned Records"
+          records={unassigned}
+          gaps={[]}
+          hint="Their owner was removed. Open one and choose a new owner."
+          onOpenRecord={(record) => setDrawer({ record })}
+        />
+      )}
 
-      {drawer && <RecordDrawer record={drawer.record} defaults={drawer.defaults} members={memberList} assets={assetList} onClose={() => setDrawer(null)} />}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 font-mono text-xs font-bold text-zinc-100 shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+
+      {drawer && (
+        <RecordDrawer
+          record={drawer.record}
+          defaults={drawer.defaults}
+          members={memberList}
+          assets={assetList}
+          viewerId={activeMember?.id}
+          onClose={() => setDrawer(null)}
+        />
+      )}
       {entityModal?.type === 'member' && (
         <AddEntityModal
           type="member"
           existing={entityModal.existing}
+          isLastMember={memberList.length <= 1}
+          onDeleted={() => {
+            // The deleted member can't stay selected; fall back to whoever is first.
+            setSelectedId(undefined)
+            setEntityModal(null)
+            showToast('Member removed')
+          }}
           onSaved={(id) => {
             setSelectedId(id)
             setEntityModal(null)
