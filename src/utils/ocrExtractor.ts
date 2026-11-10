@@ -1,4 +1,4 @@
-import * as Tesseract from 'tesseract.js'
+import { createLocalOcrWorker } from './ocrWorker'
 import type { DocumentCategory } from '../db'
 
 /**
@@ -28,9 +28,8 @@ export async function scanDocumentImage(
   image: File | Blob,
   onProgress?: OcrProgressCallback
 ): Promise<OcrScanResult> {
-  const worker = await Tesseract.createWorker('eng', undefined, {
-    logger: (message) => onProgress?.(message.progress, message.status),
-  })
+  // Local worker / core / model files only: the default Tesseract.js setup downloads all three from a CDN.
+  const worker = await createLocalOcrWorker(onProgress)
 
   try {
     const { data } = await worker.recognize(image)

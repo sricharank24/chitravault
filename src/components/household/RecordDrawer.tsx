@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookUser, Check, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BookUser, Check, Loader2, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
@@ -9,6 +9,7 @@ import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { getAttachments, useObjectUrls } from '../../utils/attachments';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
+import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocrWorker';
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
@@ -260,12 +261,60 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   );
   const [notes, setNotes] = useState(record?.notes ?? '');
   const [attachments, setAttachments] = useState<Blob[]>(record?.attachments ?? []);
+  // Reading the card photo on-device: idle → scanning → detected (number filled, or already matching) | suggest (differs from what was typed).
+  const [scan, setScan] = useState<{ state: 'idle' | 'scanning' | 'detected' | 'suggest'; progress: number; value?: string }>({
+    state: 'idle',
+    progress: 0,
+  });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const variant = variantOf(subType);
   const style = STYLES[variant];
   const ownerName = ownerNameOf(ownerId);
+
+  // Latest values for the async scan callback, which would otherwise see stale state.
+  const latest = useRef({ variant, number });
+  useEffect(() => {
+    latest.current = { variant, number };
+  });
+  const scanId = useRef(0);
+  const scanVariant = variant === 'aadhaar' || variant === 'pan';
+
+  // Release the OCR worker's memory when the form goes away.
+  useEffect(() => () => disposeOcrWorker(), []);
+
+  const runScan = async (file: File, kind: 'aadhaar' | 'pan') => {
+    const id = ++scanId.current;
+    setScan({ state: 'scanning', progress: 0 });
+    try {
+      const result = await scanIdImage(file, (progress) =>
+        setScan((prev) => (prev.state === 'scanning' ? { ...prev, progress } : prev)),
+      );
+      // The user may have moved on (changed document type, or scanned another photo) while this ran.
+      if (id !== scanId.current || latest.current.variant !== kind) return;
+      const found = kind === 'aadhaar' ? result.aadhaar : result.pan;
+      if (!found) return setScan({ state: 'idle', progress: 0 }); // no match: stay quiet, they can type it
+      const typed = latest.current.number;
+      if (!typed) {
+        setNumber(found);
+        setScan({ state: 'detected', progress: 1, value: found });
+      } else if (typed.replace(/\s+/g, '') === found.replace(/\s+/g, '')) {
+        setScan({ state: 'detected', progress: 1, value: found });
+      } else {
+        // Never overwrite what the user typed: offer the detected number instead.
+        setScan({ state: 'suggest', progress: 1, value: found });
+      }
+    } catch {
+      if (id === scanId.current) setScan({ state: 'idle', progress: 0 }); // OCR trouble is not the user's problem
+    }
+  };
+
+  const handleAttachmentsAdded = (blobs: Blob[], firstImage?: File) => {
+    setAttachments((prev) => [...prev, ...blobs]);
+    // Only photos (jpeg / png / webp) are read; PDFs and other types are skipped without comment.
+    if ((variant === 'aadhaar' || variant === 'pan') && firstImage && isScannableImage(firstImage)) void runScan(firstImage, variant);
+  };
   const ownerKind = ownerKindOfId(ownerId, members, assets);
 
   const legacyDoc = useLiveQuery(
@@ -284,6 +333,8 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     allowedCategories.find((c) => SUBTYPES[c].some((o) => o.value === value)) ?? fallback;
 
   const changeSubType = (value: string) => {
+    scanId.current++; // a scan still running for the old document type is discarded
+    setScan({ state: 'idle', progress: 0 });
     setSubType(value);
     setCategory(categoryOfSubType(value, category));
     setNumber((prev) => formatNumber(variantOf(value), prev));
@@ -496,6 +547,43 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
               </select>
             </Field>
           </div>
+
+          {scanVariant && (
+            <div className="flex flex-col gap-2">
+              <AttachmentField
+                attachments={attachments}
+                onAdd={handleAttachmentsAdded}
+                onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
+                hint="Add a photo of the card: it is read on this device (nothing is uploaded) to fill in the number."
+              />
+              {scan.state === 'scanning' && (
+                <p role="status" className="flex items-center gap-2 font-mono text-xs text-zinc-300">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Scanning card details… {Math.round(scan.progress * 100)}%
+                </p>
+              )}
+              {scan.state === 'detected' && (
+                <span
+                  role="status"
+                  className="flex w-fit items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-300"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" /> Card number detected
+                </span>
+              )}
+              {scan.state === 'suggest' && scan.value && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNumber(scan.value ?? '');
+                    setScan({ state: 'detected', progress: 1, value: scan.value });
+                  }}
+                  className="flex min-h-11 w-fit items-center rounded-md border border-amber-500/50 bg-amber-950/30 px-3 py-1.5 font-mono text-xs font-bold text-amber-300 touch-manipulation"
+                >
+                  Detected: {scan.value} · Tap to use
+                </button>
+              )}
+            </div>
+          )}
 
           {(() => {
             switch (variant) {
@@ -877,12 +965,14 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   <AttachmentGallery attachments={legacyAttachments} title={record?.title ?? 'Original document'} />
                 </div>
               )}
-              <AttachmentField
-                attachments={attachments}
-                onAdd={(blobs) => setAttachments((prev) => [...prev, ...blobs])}
-                onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
-                hint="Photos are compressed on this device; PDFs are stored as-is."
-              />
+              {!scanVariant && (
+                <AttachmentField
+                  attachments={attachments}
+                  onAdd={(blobs) => setAttachments((prev) => [...prev, ...blobs])}
+                  onRemove={(index) => setAttachments((prev) => prev.filter((_, i) => i !== index))}
+                  hint="Photos are compressed on this device; PDFs are stored as-is."
+                />
+              )}
             </div>
           </details>
         </div>
