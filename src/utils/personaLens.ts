@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type VaultDocument } from '../db'
 import type { HouseholdRecord } from '../types/household'
+import { isPrivateRecord, isSharedWithTrusted } from './recordFlags'
 
 /**
  * View lens:
@@ -52,11 +53,9 @@ export function usePersonaLens(): PersonaLens {
   return useSyncExternalStore(subscribe, getPersonaLens, () => 'owner' as const)
 }
 
-type Flagged = Pick<HouseholdRecord, 'isPrivate' | 'shareWithTrusted' | 'visibility'>
+export { isPrivateRecord, isSharedWithTrusted }
 
-/** Explicit flags win; records saved by the first E1 build fall back to their `visibility` tier. */
-export const isPrivateRecord = (r: Flagged): boolean => r.isPrivate ?? r.visibility === 'private'
-export const isSharedWithTrusted = (r: Flagged): boolean => !isPrivateRecord(r) && (r.shareWithTrusted ?? r.visibility === 'trusted')
+type Flagged = Pick<HouseholdRecord, 'isPrivate' | 'shareWithTrusted' | 'visibility'>
 
 export function isVisibleInLens(record: Flagged, lens: PersonaLens): boolean {
   if (lens === 'owner') return true
