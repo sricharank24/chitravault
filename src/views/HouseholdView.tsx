@@ -31,7 +31,7 @@ export function HouseholdView() {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const records = useHouseholdRecords()
-  const { canWrite } = useLensAccess()
+  const { lens, canWrite } = useLensAccess()
   // Scores, gaps and "missing document" prompts are for people who can act on them; the Trusted viewer only reads shared records.
   const showReadiness = canWrite
   const [selectedId, setSelectedId] = useState<string | undefined>()
@@ -44,9 +44,17 @@ export function HouseholdView() {
   }
 
   const loaded = members !== undefined && assets !== undefined && records !== undefined
-  const memberList = useMemo(() => [...(members ?? [])].sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary))), [members])
-  const assetList = useMemo(() => assets ?? [], [assets])
   const recordList = useMemo(() => records ?? [], [records])
+  // The Trusted lens lists only people and assets with at least one visible record: owned by them, or (for a member)
+  // a policy that covers them, such as a family floater. Owner and Co-Owner always see everyone.
+  const memberList = useMemo(() => {
+    const sorted = [...(members ?? [])].sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)))
+    return lens === 'trusted' ? sorted.filter((m) => recordsForMember(m.id, recordList).length > 0) : sorted
+  }, [members, recordList, lens])
+  const assetList = useMemo(() => {
+    const all = assets ?? []
+    return lens === 'trusted' ? all.filter((a) => recordList.some((r) => r.ownerId === a.id)) : all
+  }, [assets, recordList, lens])
 
   const { reports, recordsByOwner } = useMemo(() => {
     const byOwner = new Map<string, HouseholdRecord[]>()
@@ -63,7 +71,8 @@ export function HouseholdView() {
   if (!loaded) return <p className="py-8 text-center text-sm text-gray-500">Loading…</p>
 
   const selectedMember = memberList.find((m) => m.id === selectedId)
-  const selectedAsset = assetList.find((a) => a.id === selectedId)
+  // With no member to fall back on (e.g. Trusted sees only an asset), the first asset is shown instead of an empty page.
+  const selectedAsset = assetList.find((a) => a.id === selectedId) ?? (memberList.length === 0 ? assetList[0] : undefined)
   // Nothing (valid) selected: fall back to the primary member, else the first one.
   const activeMember = selectedAsset ? undefined : (selectedMember ?? memberList[0])
   const activeId = selectedAsset?.id ?? activeMember?.id
@@ -247,7 +256,7 @@ export function HouseholdView() {
         </>
       )}
 
-      {!activeId && <p className="py-8 text-center text-sm text-gray-500">No household members yet.</p>}
+      {!activeId && <p className="py-8 text-center text-sm text-gray-500">{lens === 'trusted' ? 'Nothing has been shared with you.' : 'No household members yet.'}</p>}
 
       {unassigned.length > 0 && (
         <ShieldAccordion
