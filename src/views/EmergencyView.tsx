@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ClipboardCopy, TriangleAlert } from 'lucide-react'
 import { db } from '../db'
-import { useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
+import { useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
 import { extractEmergencyData } from '../services/emergencySync'
 import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData, mergeCardData, NOT_RECORDED } from '../utils/emergencyCard'
 
@@ -16,6 +16,7 @@ export function EmergencyView() {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const records = useHouseholdRecords()
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const { canWrite } = useLensAccess()
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   if (documents === undefined || members === undefined || records === undefined || assets === undefined) return null
@@ -50,7 +51,7 @@ export function EmergencyView() {
         {payload}
       </pre>
 
-      {gaps > 0 && (
+      {gaps > 0 && canWrite && (
         <p className="flex items-start gap-1.5 font-mono text-[10px] text-amber-400">
           <TriangleAlert className="mt-px h-3 w-3 shrink-0" />
           {gaps} field{gaps === 1 ? '' : 's'} not recorded yet — add a Family Member, Health Note, Health Insurance and Motor

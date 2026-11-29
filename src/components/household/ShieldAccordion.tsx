@@ -4,6 +4,7 @@ import type { HouseholdRecord } from '../../types/household';
 import type { AuditGap } from '../../utils/readinessEngine';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { isSharedFloater } from '../../utils/floater';
+import { useLensAccess } from '../../utils/personaLens';
 import { SUBTYPES } from './householdConfig';
 
 interface ShieldAccordionProps {
@@ -32,7 +33,11 @@ const subTypeLabel = (record: HouseholdRecord) =>
 /** One collapsible shield section: its records, a "+ Add" button, and a marker when the audit found gaps in it. */
 export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records, gaps, summary, hint, viewerId, onAdd, onOpenRecord }) => {
   const worst = gaps.some((g) => g.severity === 'critical') ? 'critical' : gaps.length > 0 ? 'warning' : null;
-  const [open, setOpen] = useState(gaps.length > 0);
+  // A read-only (Trusted) viewer gets no gap prompts: sections with records open by default, empty ones are omitted.
+  const { canWrite } = useLensAccess();
+  const [open, setOpen] = useState(gaps.length > 0 || (!canWrite && records.length > 0));
+
+  if (!canWrite && records.length === 0 && !summary) return null;
 
   return (
     <section className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
@@ -93,7 +98,7 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
                   <span className="break-all font-mono text-xs text-zinc-300">{record.accountOrPolicyNumber}</span>
                 )}
                 {record.expiryDate && <span className="font-mono text-[10px] text-zinc-500">EXP {record.expiryDate}</span>}
-                {record.nomineeStatus && (
+                {record.nomineeStatus && (canWrite || record.nomineeStatus !== 'missing') && (
                   <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${NOMINEE_STYLE[record.nomineeStatus]}`}>
                     Nominee: {record.nomineeStatus}
                     {record.nomineeStatus === 'registered' && record.nomineeName ? ` · ${record.nomineeName}` : ''}

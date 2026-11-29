@@ -11,6 +11,8 @@ interface AssetStripProps {
   onSelect: (id: string) => void;
   /** Omitted in read-only lenses. */
   onAdd?: () => void;
+  /** Readiness badges; off in the Trusted lens. */
+  showScore?: boolean;
 }
 
 function AssetIcon({ asset, className }: { asset: HouseholdAsset; className?: string }) {
@@ -19,7 +21,7 @@ function AssetIcon({ asset, className }: { asset: HouseholdAsset; className?: st
 }
 
 /** Horizontal row of vehicles and properties with live readiness badges, ending in an [+ Asset] button. */
-export const AssetStrip: React.FC<AssetStripProps> = ({ assets, reports, selectedId, onSelect, onAdd }) => (
+export const AssetStrip: React.FC<AssetStripProps> = ({ assets, reports, selectedId, onSelect, onAdd, showScore = true }) => (
   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Household assets">
     {assets.map((asset) => {
       const score = reports.get(asset.id)?.score ?? 0;
@@ -43,7 +45,7 @@ export const AssetStrip: React.FC<AssetStripProps> = ({ assets, reports, selecte
               {asset.identifier || (asset.type === 'vehicle' ? 'Vehicle' : 'Property')}
             </span>
           </span>
-          <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${tone.badge}`}>{score}%</span>
+          {showScore && <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${tone.badge}`}>{score}%</span>}
         </button>
       );
     })}

@@ -32,6 +32,8 @@ export function HouseholdView() {
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const records = useHouseholdRecords()
   const { canWrite } = useLensAccess()
+  // Scores, gaps and "missing document" prompts are for people who can act on them; the Trusted viewer only reads shared records.
+  const showReadiness = canWrite
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)
@@ -82,11 +84,11 @@ export function HouseholdView() {
   const ownerIds = new Set([...memberList.map((m) => m.id), ...assetList.map((a) => a.id)])
   const unassigned = recordList.filter((r) => !ownerIds.has(r.ownerId))
 
-  const urgent = (report?.gaps ?? [])
+  const urgent = (showReadiness ? (report?.gaps ?? []) : [])
     .filter((g) => g.severity === 'critical' || (g.severity === 'warning' && /renew|expired/i.test(g.message)))
     .sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'))
 
-  const gapsFor = (categories: HouseholdCategory[]) => (report?.gaps ?? []).filter((g) => categories.includes(g.category) && g.severity !== 'recommended')
+  const gapsFor = (categories: HouseholdCategory[]) => (showReadiness ? (report?.gaps ?? []) : []).filter((g) => categories.includes(g.category) && g.severity !== 'recommended')
 
   const resolveGap = (gap: AuditGap) => {
     if (!activeId || !canWrite) return
@@ -107,6 +109,7 @@ export function HouseholdView() {
 
   return (
     <div className="space-y-4">
+      {showReadiness && (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
         <div className="min-w-0">
           <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Household Readiness</p>
@@ -125,15 +128,17 @@ export function HouseholdView() {
           </span>
         </div>
       </div>
+      )}
 
       <MemberAvatarStrip
         members={memberList}
         reports={reports}
+        showScore={showReadiness}
         selectedId={activeId}
         onSelect={setSelectedId}
         onAdd={canWrite ? () => setEntityModal({ type: 'member' }) : undefined}
       />
-      <AssetStrip assets={assetList} reports={reports} selectedId={activeId} onSelect={setSelectedId} onAdd={canWrite ? () => setEntityModal({ type: 'asset' }) : undefined} />
+      <AssetStrip assets={assetList} reports={reports} showScore={showReadiness} selectedId={activeId} onSelect={setSelectedId} onAdd={canWrite ? () => setEntityModal({ type: 'asset' }) : undefined} />
 
       {activeId && report && (
         <>
@@ -165,6 +170,7 @@ export function HouseholdView() {
               </div>
             </div>
 
+            {showReadiness && (
             <div className="space-y-1">
               <div className="flex items-baseline justify-between font-mono text-[11px]">
                 <span className="text-zinc-500">
@@ -174,6 +180,7 @@ export function HouseholdView() {
               </div>
               <ScoreBar score={report.score} />
             </div>
+            )}
 
             {urgent.length > 0 && (
               <div className="space-y-2 rounded border border-rose-500/40 bg-rose-950/30 p-2.5" role="alert">
@@ -208,7 +215,7 @@ export function HouseholdView() {
                 records={entityRecords.filter((r) => section.categories.includes(r.category))}
                 gaps={gapsFor(section.categories)}
                 summary={
-                  section.id === 'health' && activeMember ? (
+                  section.id === 'health' && activeMember && (showReadiness || (activeMember.bloodGroup && activeMember.bloodGroup !== 'UNKNOWN')) ? (
                     <div className="flex items-center justify-between rounded border border-zinc-800 bg-black/40 px-2.5 py-2">
                       <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Blood Group</span>
                       <span

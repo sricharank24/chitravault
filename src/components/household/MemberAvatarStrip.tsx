@@ -18,10 +18,12 @@ interface MemberAvatarStripProps {
   onSelect: (id: string) => void;
   /** Omitted in read-only lenses. */
   onAdd?: () => void;
+  /** Readiness badges; off in the Trusted lens. */
+  showScore?: boolean;
 }
 
 /** Horizontal row of member pills with live readiness badges, ending in a [+ Member] button. */
-export const MemberAvatarStrip: React.FC<MemberAvatarStripProps> = ({ members, reports, selectedId, onSelect, onAdd }) => (
+export const MemberAvatarStrip: React.FC<MemberAvatarStripProps> = ({ members, reports, selectedId, onSelect, onAdd, showScore = true }) => (
   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Household members">
     {members.map((member) => {
       const Icon = ROLE_ICONS[member.role];
@@ -44,7 +46,7 @@ export const MemberAvatarStrip: React.FC<MemberAvatarStripProps> = ({ members, r
             <span className="block max-w-28 truncate text-xs font-semibold text-zinc-100">{member.name}</span>
             <span className="block font-mono text-[9px] uppercase tracking-wider text-zinc-500">{ROLE_LABELS[member.role]}</span>
           </span>
-          <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${tone.badge}`}>{score}%</span>
+          {showScore && <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${tone.badge}`}>{score}%</span>}
         </button>
       );
     })}

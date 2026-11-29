@@ -16,7 +16,6 @@ import { SettingsView } from './views/SettingsView';
 import { migrateLegacyDocumentsIfNeeded } from './utils/householdMigration';
 import { EmergencyView } from './views/EmergencyView';
 import { HouseholdView } from './views/HouseholdView';
-import { TrustedSummaryCard } from './components/household/TrustedSummaryCard';
 import { useLegacyDocuments, useLensAccess } from './utils/personaLens';
 import { ContinuityView } from './views/ContinuityView';
 import {
@@ -127,14 +126,7 @@ export const App: React.FC = () => {
       >
         <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
 
-        {lens !== 'owner' && (
-          <div role="status" className="border-b border-cyan-500/30 bg-cyan-950/30 px-4 py-1.5 text-center font-mono text-[11px] font-bold tracking-wide text-cyan-300 print:hidden">
-            {lens === 'trusted' ? 'Trusted View — read-only' : 'Co-Owner View — Private hidden'}
-          </div>
-        )}
-
         <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
-          {lens === 'trusted' && !showSettings && <TrustedSummaryCard />}
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
 
           {!showSettings && activeTab === 'vault' && (!legacyOpen || lens === 'trusted') && <HouseholdView />}
