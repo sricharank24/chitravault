@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLensAccess } from '../utils/personaLens'
 import { BackButton } from '../components/ui/BackButton'
+import { SyncPanel } from '../components/settings/SyncPanel'
 import { SharePairPanel } from '../components/settings/SharePairPanel'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { BackupPanel } from '../components/settings/BackupPanel'
@@ -112,6 +113,8 @@ export function SettingsView({ onBack }: SettingsViewProps) {
           onChange={toggleHaptic}
         />
       </section>
+
+      <SyncPanel />
 
       {canExport && <SharePairPanel />}
 

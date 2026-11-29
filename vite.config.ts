@@ -1,11 +1,51 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import type { IncomingMessage } from 'node:http'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { createMemoryStore, handleSyncRequest } from './functions/_shared/syncRelay.ts'
+
+/**
+ * `vite dev` does not run Cloudflare Pages Functions, so serve the same blind relay handler from memory. Mailboxes
+ * live only as long as the dev server; production uses the KV namespace bound as KOSH_SYNC_KV (see wrangler.toml).
+ */
+function devSyncRelay(): Plugin {
+  const store = createMemoryStore()
+  const readBody = (req: IncomingMessage) =>
+    new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => resolve(Buffer.concat(chunks)))
+      req.on('error', reject)
+    })
+  return {
+    name: 'kosh-dev-sync-relay',
+    configureServer(server) {
+      server.middlewares.use('/api/sync', async (req, res) => {
+        try {
+          const method = req.method ?? 'GET'
+          const headers = new Headers()
+          for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value)
+          const body = method === 'GET' || method === 'DELETE' ? undefined : new Uint8Array(await readBody(req))
+          // Connect strips the mount path from req.url; the handler expects the full /api/sync/... path.
+          const url = `http://${req.headers.host ?? 'localhost'}/api/sync${req.url ?? ''}`
+          const response = await handleSyncRequest(new Request(url, { method, headers, body }), store)
+          res.statusCode = response.status
+          response.headers.forEach((value, key) => res.setHeader(key, value))
+          res.end(Buffer.from(await response.arrayBuffer()))
+        } catch {
+          res.statusCode = 500
+          res.end()
+        }
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    devSyncRelay(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -32,6 +72,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // Sync calls are plain fetches, but never let the SPA fallback answer an /api path.
+        navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         // The OCR engine (WASM + model, ~11MB) is far too big to precache for every install. It is fetched from
         // this origin the first time a card is scanned, then kept by the runtime cache so scanning works offline.

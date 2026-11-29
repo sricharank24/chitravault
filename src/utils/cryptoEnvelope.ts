@@ -83,6 +83,11 @@ const aesKeyAlgorithm = { name: 'AES-GCM', length: 256 } as const
 export const GENERIC_VAULT_NAME = 'My Household'
 const MAX_VAULT_NAME = 60
 
+/** The pairing id names the relay mailbox (Track E4). It comes from a scanned code, so only a plain id shape is accepted. */
+export function cleanPairingId(raw: unknown): string | undefined {
+  return typeof raw === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(raw) ? raw : undefined
+}
+
 /** A display name from a pairing code is untrusted input: strip control characters, trim, cap the length. */
 export function cleanVaultName(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
@@ -103,7 +108,12 @@ export interface PairingBundle {
  * exported into `pairingPayload`; the returned `cryptoKey` is a non-extractable copy. Each call yields an
  * independent key, so a Trusted Viewer's key can never open a Co-Owner envelope.
  */
-export async function generatePairingBundle(role: SyncRole, vaultId: string = getOrCreateVaultId(), vaultName?: string): Promise<PairingBundle> {
+export async function generatePairingBundle(
+  role: SyncRole,
+  vaultId: string = getOrCreateVaultId(),
+  vaultName?: string,
+  pairingId?: string,
+): Promise<PairingBundle> {
   if (!isRole(role)) throw new EnvelopeError('Unknown pairing role.')
   const extractable = await crypto.subtle.generateKey(aesKeyAlgorithm, true, ['encrypt', 'decrypt'])
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', extractable))
@@ -111,7 +121,7 @@ export async function generatePairingBundle(role: SyncRole, vaultId: string = ge
     // `vaultName` is display-only (it lets the other device label this vault); it is not part of the key.
     const name = cleanVaultName(vaultName)
     const pairingPayload =
-      PAIRING_PREFIX + toBase64Url(encoder.encode(JSON.stringify({ v: ENVELOPE_VERSION, vaultId, role, key: toBase64Url(raw), ...(name ? { vaultName: name } : {}) })))
+      PAIRING_PREFIX + toBase64Url(encoder.encode(JSON.stringify({ v: ENVELOPE_VERSION, vaultId, role, key: toBase64Url(raw), ...(name ? { vaultName: name } : {}), ...(cleanPairingId(pairingId) ? { pairingId: cleanPairingId(pairingId) } : {}) })))
     const cryptoKey = await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt'])
     return { pairingPayload, cryptoKey }
   } finally {
@@ -124,6 +134,8 @@ export interface ImportedPairing {
   role: SyncRole
   /** The owner's suggested name for this vault, when the code carried one (older codes have none). */
   vaultName?: string
+  /** Identifies this pairing's relay mailbox; absent on codes made before Track E4 (those cannot sync and must be re-paired). */
+  pairingId?: string
   /** Non-extractable: once stored on the paired device the key material cannot be read back out. */
   cryptoKey: CryptoKey
 }
@@ -143,7 +155,7 @@ export async function importPairingBundle(pairingPayload: string): Promise<Impor
   const raw = fromBase64Url(key)
   try {
     if (raw.length !== KEY_BYTES) throw new EnvelopeError('Pairing key has the wrong length.')
-    return { vaultId, role, vaultName: cleanVaultName(parsed.vaultName), cryptoKey: await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt']) }
+    return { vaultId, role, vaultName: cleanVaultName(parsed.vaultName), pairingId: cleanPairingId(parsed.pairingId), cryptoKey: await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt']) }
   } finally {
     raw.fill(0)
   }
@@ -326,7 +338,7 @@ export async function verifyEnvelopeRoundTrip(): Promise<RoundTripReport> {
   }
 
   try {
-    const co = await generatePairingBundle('co_owner', source.vaultId, "Asha's Vault")
+    const co = await generatePairingBundle('co_owner', source.vaultId, "Asha's Vault", 'pairing-0001')
     const tv = await generatePairingBundle('trusted_viewer', source.vaultId)
     check('bundle keys are non-extractable', !co.cryptoKey.extractable && !tv.cryptoKey.extractable)
 
@@ -334,6 +346,7 @@ export async function verifyEnvelopeRoundTrip(): Promise<RoundTripReport> {
     const tvImported = await importPairingBundle(tv.pairingPayload)
     check('pairing payload round-trips role and vault id', coImported.role === 'co_owner' && tvImported.role === 'trusted_viewer' && coImported.vaultId === source.vaultId)
     check('vault name round-trips when present and is absent otherwise', coImported.vaultName === "Asha's Vault" && tvImported.vaultName === undefined)
+    check('pairing id round-trips when present and is absent otherwise', coImported.pairingId === 'pairing-0001' && tvImported.pairingId === undefined && cleanPairingId('../x') === undefined)
     check('vault name is sanitised', cleanVaultName('  Ravi\u0000\n  Vault  ') === 'Ravi Vault' && cleanVaultName('x'.repeat(200))?.length === 60 && cleanVaultName(42) === undefined)
     check('imported keys are non-extractable', !coImported.cryptoKey.extractable && !tvImported.cryptoKey.extractable)
 

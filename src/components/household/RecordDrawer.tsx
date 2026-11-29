@@ -14,9 +14,10 @@ import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils
 import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
 import { MASK, usePrivacyMask } from '../../utils/privacyMode';
 import { useBackLayer } from '../../utils/backNavigation';
+import { scopedNewId } from '../../utils/spaceIds';
 import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { isPrivateRecord, isSharedWithTrusted, useLensAccess } from '../../utils/personaLens';
-import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
+import { categoriesForOwner, CATEGORY_LABELS, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
   /** Present when viewing / editing an existing record. */
@@ -493,7 +494,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       // Start from the stored record and change only what this document type shows.
       const saved: HouseholdRecord = {
         ...record,
-        id: record?.id ?? newId('rec'),
+        id: record?.id ?? scopedNewId(space, 'rec'),
         // New records belong to the space they are created in; existing ones keep theirs.
         sourceVaultId: record ? record.sourceVaultId : sourceVaultIdOf(space),
         ownerId,

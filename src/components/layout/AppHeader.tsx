@@ -1,10 +1,11 @@
 import React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
+import { Eye, EyeOff, Lock, RefreshCw, Settings } from 'lucide-react';
 import { db } from '../../db';
 import { useBackupHealth } from '../../utils/backupHealth';
 import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
 import { LENS_OPTIONS, setPersonaLens, useLensAccess } from '../../utils/personaLens';
+import { runSync, useSyncState, useSyncTargets } from '../../utils/syncStatus';
 import { LOCAL_SPACE, ROLE_NAME, setActiveSpaceId, usePairedVaults } from '../../utils/vaultSpace';
 import { useVaultExport } from '../settings/useVaultExport';
 
@@ -18,6 +19,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
   // Anything worth backing up: records in either the household model or the older document store.
   const { lens, space, isLocalSpace, canExport } = useLensAccess();
   const pairedVaults = usePairedVaults() ?? [];
+  const { hasTargets } = useSyncTargets();
+  const sync = useSyncState();
   // Only this device's own household counts: the stale-backup banner is about the owner's backup.
   const hasRecords = (useLiveQuery(async () => (await db.documents.count()) + (await db.household_records.filter((r) => !r.sourceVaultId).count()), [], 0) ?? 0) > 0;
   const masked = usePrivacyMask();
@@ -66,38 +69,63 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
       </div>
 
-      {pairedVaults.length > 0 && (
-        <select
-          aria-label="Vault space"
-          value={space.kind === 'external' ? space.vaultId : LOCAL_SPACE}
-          onChange={(e) => setActiveSpaceId(e.target.value)}
-          className="h-8 w-full rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-accent-cyan focus:outline-none"
-        >
-          <option value={LOCAL_SPACE}>My Household</option>
-          {pairedVaults.map((v) => (
-            <option key={v.vaultId} value={v.vaultId}>
-              {v.label} ({ROLE_NAME[v.role]})
-            </option>
-          ))}
-        </select>
-      )}
-
-      {/* The Owner / Co-Owner / Trusted preview exists only for your own household; a paired vault dictates its own role. */}
-      {isLocalSpace && (
-      <div role="group" aria-label="View lens" className="grid w-full grid-cols-3 overflow-hidden rounded-md border border-zinc-700 font-mono text-xs font-bold">
-        {LENS_OPTIONS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={lens === value}
-            onClick={() => setPersonaLens(value)}
-            className={`whitespace-nowrap py-1 touch-manipulation ${lens === value ? 'bg-accent-cyan-bright/20 text-accent-cyan-bright' : 'text-gray-500'}`}
+      {(() => {
+        const select = pairedVaults.length > 0 && (
+          <select
+            aria-label="Vault space"
+            value={space.kind === 'external' ? space.vaultId : LOCAL_SPACE}
+            onChange={(e) => setActiveSpaceId(e.target.value)}
+            className="h-8 min-w-0 flex-1 rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-accent-cyan focus:outline-none"
           >
-            {label}
+            <option value={LOCAL_SPACE}>My Household</option>
+            {pairedVaults.map((v) => (
+              <option key={v.vaultId} value={v.vaultId}>
+                {v.label} ({ROLE_NAME[v.role]})
+              </option>
+            ))}
+          </select>
+        );
+        // The Owner / Co-Owner / Trusted preview exists only for your own household; a paired vault dictates its own role.
+        const pill = isLocalSpace && (
+          <div role="group" aria-label="View lens" className="grid min-w-0 flex-1 grid-cols-3 overflow-hidden rounded-md border border-zinc-700 font-mono text-xs font-bold">
+            {LENS_OPTIONS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={lens === value}
+                onClick={() => setPersonaLens(value)}
+                className={`whitespace-nowrap py-1 touch-manipulation ${lens === value ? 'bg-accent-cyan-bright/20 text-accent-cyan-bright' : 'text-gray-500'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        );
+        // Subtle manual sync, shown only once someone is paired to this device or a vault is linked to it.
+        const syncButton = hasTargets && (
+          <button
+            type="button"
+            onClick={() => void runSync()}
+            disabled={sync.phase === 'syncing'}
+            aria-label="Sync now"
+            title={sync.message ?? 'Sync now'}
+            className={`shrink-0 rounded-md border border-zinc-700 p-1.5 touch-manipulation ${sync.tone === 'warn' ? 'text-amber-400' : 'text-gray-400'} active:bg-zinc-800`}
+          >
+            <RefreshCw className={`h-4 w-4 ${sync.phase === 'syncing' ? 'animate-spin' : ''}`} />
           </button>
-        ))}
-      </div>
-      )}
+        );
+        return (
+          <>
+            {(select || pill) && (
+              <div className="flex items-center gap-2">
+                {select || pill}
+                {syncButton}
+              </div>
+            )}
+            {select && pill}
+          </>
+        );
+      })()}
 
       {isStale && hasRecords && canExport && (
         <button

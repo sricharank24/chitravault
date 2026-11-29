@@ -1,0 +1,18 @@
+# Kosh on Cloudflare Pages (Direct Upload):  npm run build && npx wrangler pages deploy dist --project-name=kosh
+name = "kosh"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-01-01"
+
+# --- Sync relay (Track E4) -------------------------------------------------------------------------------
+# `functions/api/sync/[[route]].ts` stores opaque, end-to-end encrypted envelopes in this KV namespace. It never sees
+# keys or plaintext. Without the binding the endpoint answers 503 and the app simply reports sync as unavailable.
+#
+# One-time setup:
+#   1. npx wrangler kv namespace create KOSH_SYNC_KV
+#   2. Copy the `id` it prints into the block below and remove the leading `#` characters.
+#   3. Redeploy. (Alternatively bind it in the dashboard: Pages > kosh > Settings > Bindings > KV namespace,
+#      variable name KOSH_SYNC_KV.)
+#
+# [[kv_namespaces]]
+# binding = "KOSH_SYNC_KV"
+# id = "21ca174e9b0848cb8546ab59382bd377"

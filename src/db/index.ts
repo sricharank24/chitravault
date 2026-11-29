@@ -215,6 +215,12 @@ export interface PairedVault {
   label: string
   role: 'co_owner' | 'trusted_viewer'
   cryptoKey: CryptoKey
+  /** Names the relay mailbox with `vaultId`. Absent when the code predates Track E4: re-pair to sync. */
+  pairingId?: string
+  /** Authorises this device's writes to the Co-Owner upstream mailbox (Co-Owner vaults only). */
+  upstreamToken?: string
+  /** Ids written by the last pull, so a later pull can remove what the owner deleted without touching rows created here. */
+  syncedIds?: { members: string[]; assets: string[]; records: string[] }
   pairedAt: number
   lastSyncedAt?: number
 }
@@ -228,6 +234,8 @@ export interface IssuedPairing {
   role: 'co_owner' | 'trusted_viewer'
   /** Kept so Track E4 can encrypt envelopes for this peer; deleting the row stops sending to them. */
   cryptoKey: CryptoKey
+  /** Random secret that authorises writes to this pairing's relay mailbox (the relay stores only its hash). Absent on pre-E4 rows, which cannot sync. */
+  writeToken?: string
   pairedAt: number
   lastSyncedAt?: number
 }

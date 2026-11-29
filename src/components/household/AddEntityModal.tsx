@@ -6,8 +6,9 @@ import { countOwnedRecords, deleteHouseholdMember } from '../../utils/householdM
 import type { AssetType, BloodGroup, HouseholdAsset, HouseholdMember, MemberRole } from '../../types/household';
 import { ActionButton } from '../ui/ActionButton';
 import { useLensAccess } from '../../utils/personaLens';
+import { scopedNewId } from '../../utils/spaceIds';
 import { sourceVaultIdOf } from '../../utils/vaultSpace';
-import { newId, ROLE_LABELS } from './householdConfig';
+import { ROLE_LABELS } from './householdConfig';
 import { useBackLayer } from '../../utils/backNavigation';
 
 type AddEntityModalProps =
@@ -72,7 +73,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
       const now = new Date().toISOString();
       if (type === 'member') {
         const saved: HouseholdMember = {
-          id: member?.id ?? newId('member'),
+          id: member?.id ?? scopedNewId(space, 'member'),
           name: name.trim(),
           role,
           dob: dob || undefined,
@@ -86,7 +87,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
         onSaved(saved.id);
       } else {
         const saved: HouseholdAsset = {
-          id: asset?.id ?? newId('asset'),
+          id: asset?.id ?? scopedNewId(space, 'asset'),
           type: assetType,
           name: name.trim(),
           identifier: identifier.trim() || undefined,

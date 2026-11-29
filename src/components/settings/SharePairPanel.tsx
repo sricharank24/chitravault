@@ -6,6 +6,7 @@ import { db } from '../../db'
 import { generatePairingBundle, getOrCreateVaultId, importPairingBundle, EnvelopeError, GENERIC_VAULT_NAME, type ImportedPairing, type SyncRole } from '../../utils/cryptoEnvelope'
 import { LOCAL_SPACE, ROLE_NAME, getActiveSpaceId, getDefaultVaultName, setActiveSpaceId } from '../../utils/vaultSpace'
 import { useBackLayer } from '../../utils/backNavigation'
+import { deleteMailbox, newWriteToken } from '../../utils/syncTransport'
 import { QrScannerPanel } from '../QrScannerPanel'
 
 const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
@@ -74,9 +75,11 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
     setError(null)
     try {
       const vaultId = getOrCreateVaultId()
-      const bundle = await generatePairingBundle(role, vaultId, vaultName)
-      // The owner keeps the (non-extractable) key too: Track E4 needs it to encrypt envelopes for this person.
-      await db.issued_pairings.add({ pairingId: crypto.randomUUID(), vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, pairedAt: Date.now() })
+      // The pairing id travels in the code and names this person's relay mailbox; the write token stays on this device.
+      const pairingId = crypto.randomUUID()
+      const bundle = await generatePairingBundle(role, vaultId, vaultName, pairingId)
+      // The owner keeps the (non-extractable) key too: it encrypts the envelopes pushed to this person.
+      await db.issued_pairings.add({ pairingId, vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, writeToken: newWriteToken(), pairedAt: Date.now() })
       setPayload(bundle.pairingPayload)
     } catch {
       setError('Could not create a pairing code. Please try again.')
@@ -177,7 +180,7 @@ function LinkModal({ onClose }: { onClose: () => void }) {
       let label = name.trim()
       for (let n = 2; taken.has(label); n++) label = `${name.trim()} (${n})`
       // `put` replaces a previous pairing with the same vault, e.g. when the owner re-issues you a different role.
-      await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairedAt: Date.now() })
+      await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairingId: imported.pairingId, pairedAt: Date.now() })
       onClose()
     } catch {
       setError('Could not save the vault. Please try again.')
@@ -232,9 +235,14 @@ export function SharePairPanel() {
   const issued = useLiveQuery(async () => (await db.issued_pairings.toArray()).map(({ pairingId, label, role, pairedAt }) => ({ pairingId, label, role, pairedAt })), [])
   const linked = useLiveQuery(async () => (await db.paired_vaults.toArray()).map(({ vaultId, label, role, pairedAt }) => ({ vaultId, label, role, pairedAt })), [])
 
+  const [notice, setNotice] = useState<string | null>(null)
   const revoke = async (pairingId: string, label: string) => {
     if (!window.confirm(`Stop sharing with ${label}? They keep anything already on their device.`)) return
+    const pairing = await db.issued_pairings.get(pairingId)
+    // Purge their encrypted mailbox from the relay first: once the row is gone so is the token that authorises it.
+    const purged = pairing ? await deleteMailbox(pairing) : true
     await db.issued_pairings.delete(pairingId)
+    setNotice(purged ? null : 'Revoked here, but the relay could not be reached to delete their mailbox. It expires on its own within 90 days.')
   }
 
   const [renaming, setRenaming] = useState<{ vaultId: string; text: string } | null>(null)
@@ -270,6 +278,12 @@ export function SharePairPanel() {
           <ScanLine className="h-4 w-4" /> Link Vault
         </button>
       </div>
+
+      {notice && (
+        <p role="status" className="font-mono text-[11px] text-amber-400">
+          {notice}
+        </p>
+      )}
 
       {(issued?.length ?? 0) > 0 && (
         <div className="space-y-1.5">
