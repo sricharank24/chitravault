@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { usePersonaLens } from '../utils/personaLens'
+import { useLensAccess } from '../utils/personaLens'
 import { BackButton } from '../components/ui/BackButton'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { BackupPanel } from '../components/settings/BackupPanel'
@@ -46,10 +46,37 @@ function SwitchRow({ label, hint, checked, onChange }: SwitchRowProps) {
   )
 }
 
+const GUIDE: { term: string; text: string }[] = [
+  { term: 'Owner', text: 'Full access to all shared and private records on this device.' },
+  { term: 'Co-Owner (Spouse)', text: 'Full read/write on shared records; keeps their own device-only Private items. Cannot see the owner\'s Private records or export the vault.' },
+  { term: 'Trusted (Emergency Viewer)', text: 'Read-only access strictly to records tagged Trusted. No add, edit, delete or backup.' },
+  { term: 'Private toggle', text: 'Stays strictly on this device ("dies with me") and never syncs. Turns Trusted off.' },
+  { term: 'Trusted toggle', text: 'Lets the Trusted viewer open this record. Has no effect on Co-Owner, who sees every non-private record.' },
+]
+
+/** Collapsible explanation of the three lenses and the two record flags, kept out of the record form to save space. */
+function AccessGuide() {
+  return (
+    <details className="rounded border border-zinc-800 bg-zinc-900/90">
+      <summary className="flex min-h-12 cursor-pointer select-none items-center px-3 font-mono text-[11px] font-bold tracking-wider text-zinc-300 touch-manipulation">
+        ACCESS &amp; SHARING GUIDE
+      </summary>
+      <dl className="space-y-2 px-3 pb-3">
+        {GUIDE.map(({ term, text }) => (
+          <div key={term}>
+            <dt className="font-mono text-[11px] font-bold text-cyan-300">{term}</dt>
+            <dd className="text-xs text-zinc-400">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
 export function SettingsView({ onBack }: SettingsViewProps) {
   const [audio, setAudio] = useState(isAudioFeedbackEnabled)
   const [haptic, setHaptic] = useState(isHapticFeedbackEnabled)
-  const lens = usePersonaLens()
+  const { canWrite, canExport } = useLensAccess()
   const hapticSupported = typeof navigator !== 'undefined' && 'vibrate' in navigator
 
   const toggleAudio = (next: boolean) => {
@@ -85,10 +112,12 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         />
       </section>
 
+      <AccessGuide />
+
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Vault Management</h2>
-        <ChangePinPanel />
-        {lens === 'trusted' ? (
+        {canWrite && <ChangePinPanel />}
+        {!canExport ? (
           <p className="rounded border border-zinc-800 bg-zinc-900/90 p-3 font-mono text-[11px] text-zinc-400">Backup and restore are available in Owner view.</p>
         ) : (
         <BackupPanel

@@ -14,7 +14,7 @@ export type HouseholdCategory =
 
 export type NomineeStatus = 'registered' | 'missing' | 'na'
 
-/** Who may see a record. Absent means `household`, so records saved before this field existed need no migration. `private` records stay on this device and must never be synced. */
+/** @deprecated Legacy single-field tier from the first E1 build. Read through `isPrivateRecord` / `isSharedWithTrusted` (personaLens.ts); new saves write `isPrivate` / `shareWithTrusted` instead. */
 export type RecordVisibility = 'household' | 'trusted' | 'private'
 
 export interface HouseholdMember {
@@ -50,7 +50,11 @@ export interface HouseholdRecord {
   nomineeStatus?: NomineeStatus
   nomineeName?: string
   notes?: string
-  /** See RecordVisibility; `undefined` is treated as `household`. */
+  /** Device-only: hidden from Co-Owner and Trusted views and never synced. Absent = false. */
+  isPrivate?: boolean
+  /** Visible in the read-only Trusted (emergency viewer) lens. Ignored while `isPrivate`. Absent = false. */
+  shareWithTrusted?: boolean
+  /** @deprecated Legacy tier; superseded by the two flags above, which win when present. */
   visibility?: RecordVisibility
   attachmentId?: string
   /** Document-specific extras with no column of their own: nameOnDoc, linkedMobile, fatherName, placeOfIssue, issueDate, ifsc, and per-policy fields (sum_assured, plan_type, covered_members, …). Values are text, except covered_members (a list of member ids) and member_tpa_ids (member id → that member's TPA / beneficiary id). */

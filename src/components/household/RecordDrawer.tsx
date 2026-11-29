@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookUser, Car, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
 import { db } from '../../db';
-import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus, RecordVisibility } from '../../types/household';
+import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { getAttachments, useObjectUrls } from '../../utils/attachments';
@@ -13,7 +13,7 @@ import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocr
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
 import { MASK, usePrivacyMask } from '../../utils/privacyMode';
-import { usePersonaLens, visibilityOf } from '../../utils/personaLens';
+import { isPrivateRecord, isSharedWithTrusted, useLensAccess } from '../../utils/personaLens';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
@@ -32,12 +32,6 @@ type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'b
 
 /** Document types whose card photo is read on-device to fill in fields. */
 type ScanKind = 'aadhaar' | 'pan' | 'rc';
-
-const VISIBILITY_OPTIONS: { value: RecordVisibility; label: string; hint: string }[] = [
-  { value: 'household', label: 'Household', hint: 'Shared family essentials (default).' },
-  { value: 'trusted', label: 'Trusted', hint: 'Sensitive financial / legal records for a spouse or trusted person.' },
-  { value: 'private', label: 'Private', hint: 'Device-only: hidden from Trusted View and excluded from future sync.' },
-];
 
 const DEPOSITORIES = ['CDSL', 'NSDL'] as const;
 const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
@@ -201,6 +195,27 @@ function RupeeInput({ id, value, onChange, placeholder }: { id: string; value: s
   );
 }
 
+/** Compact labelled switch: one short word, the long explanation lives in Settings → Access & Sharing Guide. */
+function ToggleSwitch({ label: text, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`flex h-11 items-center justify-between gap-2 rounded-lg border px-3 touch-manipulation disabled:opacity-40 ${
+        checked ? 'border-cyan-400 bg-cyan-950/40 text-cyan-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+      }`}
+    >
+      <span className="font-mono text-xs font-bold">{text}</span>
+      <span className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'bg-cyan-400' : 'bg-zinc-700'}`} aria-hidden="true">
+        <span className={`h-4 w-4 rounded-full bg-zinc-950 transition-transform ${checked ? 'translate-x-4' : ''}`} />
+      </span>
+    </button>
+  );
+}
+
 function Field({ id, text, children, hint }: { id: string; text: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -301,8 +316,9 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
   const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
   const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
-  const [visibility, setVisibility] = useState<RecordVisibility>(visibilityOf(record ?? {}));
-  const canDelete = usePersonaLens() === 'owner';
+  const [isPrivate, setIsPrivate] = useState(record ? isPrivateRecord(record) : false);
+  const [shareTrusted, setShareTrusted] = useState(record ? isSharedWithTrusted(record) : false);
+  const canDelete = useLensAccess().canWrite;
   const [electorName, setElectorName] = useState(details.elector_name ?? '');
   const [constituency, setConstituency] = useState(details.constituency ?? '');
   const [partSerial, setPartSerial] = useState(details.part_serial ?? '');
@@ -573,8 +589,10 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
             ? record.title
             : generated;
 
-      // `household` is the default, so it is stored as no value at all: older records and new ones look the same.
-      saved.visibility = visibility === 'household' ? undefined : visibility;
+      // Flags are stored only when on. The legacy `visibility` tier is dropped: its meaning is carried by the flags now.
+      saved.isPrivate = isPrivate || undefined;
+      saved.shareWithTrusted = shareTrusted && !isPrivate ? true : undefined;
+      saved.visibility = undefined;
       saved.notes = notes.trim() || undefined;
       saved.attachments = attachments.length > 0 ? attachments : undefined;
       saved.details = Object.keys(nextDetails).length > 0 ? nextDetails : undefined;
@@ -665,27 +683,12 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
             </Field>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className={label} id="rd-visibility-label">
-              Visibility
-            </span>
-            <div role="radiogroup" aria-labelledby="rd-visibility-label" className="grid grid-cols-3 gap-2">
-              {VISIBILITY_OPTIONS.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={visibility === o.value}
-                  onClick={() => setVisibility(o.value)}
-                  className={`h-11 rounded-full border font-mono text-xs font-bold touch-manipulation ${
-                    visibility === o.value ? 'border-cyan-400 bg-cyan-950/50 text-cyan-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
-                  }`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            <span className="text-[11px] text-zinc-500">{VISIBILITY_OPTIONS.find((o) => o.value === visibility)?.hint}</span>
+          <div className="grid grid-cols-2 gap-2">
+            <ToggleSwitch label="Private" checked={isPrivate} onChange={(next) => {
+              setIsPrivate(next);
+              if (next) setShareTrusted(false);
+            }} />
+            <ToggleSwitch label="Trusted" checked={shareTrusted && !isPrivate} disabled={isPrivate} onChange={setShareTrusted} />
           </div>
 
           {scanVariant && (
@@ -1466,6 +1469,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
   const variant = variantOf(record.subType);
   const style = STYLES[variant];
   const ownerName = members.find((m) => m.id === record.ownerId)?.name ?? assets.find((a) => a.id === record.ownerId)?.name ?? '';
+  const canWrite = useLensAccess().canWrite;
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const legacyDoc = useLiveQuery(
@@ -1638,26 +1642,28 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         title={headerTitleFor(variant, record.subType)}
         subtitle={headerSubtitleFor(variant, record.institutionOrIssuer ?? '', record.category)}
       >
-        <button
-          type="button"
-          onClick={onEdit}
-          className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
-        >
-          <Pencil className="h-3 w-3" /> Edit
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
+          >
+            <Pencil className="h-3 w-3" /> Edit
+          </button>
+        )}
         <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON}>
           <X className="h-4 w-4" />
         </button>
       </DrawerHeader>
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {visibilityOf(record) !== 'household' && (
+        {(isPrivateRecord(record) || isSharedWithTrusted(record)) && (
           <span
             className={`w-fit rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${
-              visibilityOf(record) === 'private' ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-300'
+              isPrivateRecord(record) ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-300'
             }`}
           >
-            {visibilityOf(record) === 'private' ? 'Private · device only' : 'Trusted'}
+            {isPrivateRecord(record) ? 'Private' : 'Trusted'}
           </span>
         )}
         {health ? healthTop : (

@@ -17,7 +17,7 @@ import { migrateLegacyDocumentsIfNeeded } from './utils/householdMigration';
 import { EmergencyView } from './views/EmergencyView';
 import { HouseholdView } from './views/HouseholdView';
 import { TrustedSummaryCard } from './components/household/TrustedSummaryCard';
-import { useLegacyDocuments, usePersonaLens } from './utils/personaLens';
+import { useLegacyDocuments, useLensAccess } from './utils/personaLens';
 import { ContinuityView } from './views/ContinuityView';
 import {
   useOnboardingState,
@@ -43,7 +43,7 @@ export const App: React.FC = () => {
     }
   }, []);
   const auth = useAuthSession();
-  const lens = usePersonaLens();
+  const { lens, canExport } = useLensAccess();
   const [setupSkipped, setSetupSkipped] = useState(false);
   const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
   const [activeTab, setActiveTab] = useState<TabType>('vault');
@@ -127,9 +127,9 @@ export const App: React.FC = () => {
       >
         <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
 
-        {lens === 'trusted' && (
+        {lens !== 'owner' && (
           <div role="status" className="border-b border-cyan-500/30 bg-cyan-950/30 px-4 py-1.5 text-center font-mono text-[11px] font-bold tracking-wide text-cyan-300 print:hidden">
-            Trusted View Active — Private records hidden
+            {lens === 'trusted' ? 'Trusted View — read-only' : 'Co-Owner View — Private hidden'}
           </div>
         )}
 
@@ -139,7 +139,7 @@ export const App: React.FC = () => {
 
           {!showSettings && activeTab === 'vault' && (!legacyOpen || lens === 'trusted') && <HouseholdView />}
 
-          {!showSettings && activeTab === 'vault' && legacyOpen && lens === 'owner' && (
+          {!showSettings && activeTab === 'vault' && legacyOpen && lens !== 'trusted' && (
             <>
               <button
                 type="button"
@@ -177,7 +177,7 @@ export const App: React.FC = () => {
             <div className="space-y-6">
               <EmergencyView />
               {/* Cold-storage recovery sheets export the whole vault, private records included. */}
-              {lens === 'owner' && <ContinuityView />}
+              {canExport && <ContinuityView />}
             </div>
           )}
         </main>

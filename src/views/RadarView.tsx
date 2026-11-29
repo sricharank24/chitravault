@@ -1,4 +1,4 @@
-import { useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
+import { useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
 import { MASK, usePrivacyMask } from '../utils/privacyMode'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
@@ -554,7 +554,9 @@ const hasExpiry = (doc: VaultDocument) => Boolean(doc.expiryDate)
 
 export function RadarView({ onOpenDocument }: RadarViewProps) {
   const expiringDocuments = useLegacyDocuments(hasExpiry)
-  const allCadences = useLiveQuery(() => db.cadences.toArray(), [])
+  const { canWrite } = useLensAccess()
+  // Cadences carry no sharing flags, so the read-only Trusted lens sees household expiries only.
+  const allCadences = useLiveQuery(() => (canWrite ? db.cadences.toArray() : []), [canWrite])
   const householdRecords = useHouseholdRecords()
   const householdMembers = useLiveQuery(() => db.household_members.toArray(), [])
   const householdAssets = useLiveQuery(() => db.household_assets.toArray(), [])
@@ -690,12 +692,12 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         </div>
       </div>
 
-      <QuickAddCadenceBar />
+      {canWrite && <QuickAddCadenceBar />}
 
       <section className="flex flex-col gap-3 text-left">
         {allCadences === undefined && <p className="py-6 text-left text-sm text-gray-500">Loading…</p>}
 
-        {isEmpty && (
+        {isEmpty && canWrite && (
           <div className="flex flex-col items-start gap-3 border border-dashed border-vault px-3 py-8 text-left">
             <p className="text-sm font-medium text-gray-300">Nothing on the radar yet</p>
             <ActionButton

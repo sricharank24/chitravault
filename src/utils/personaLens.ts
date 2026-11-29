@@ -1,21 +1,30 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type VaultDocument } from '../db'
-import type { HouseholdRecord, RecordVisibility } from '../types/household'
+import type { HouseholdRecord } from '../types/household'
 
 /**
- * View lens: `owner` sees every record; `trusted` (a spouse / trusted person looking at the phone) sees only
- * `household` and `trusted` records. `private` records are dropped before any list, count or summary is built,
- * so nothing downstream can leak them.
+ * View lens:
+ * - `owner`: every record on this device.
+ * - `coowner` (spouse): every non-private record, with full read / write.
+ * - `trusted` (emergency viewer): read-only, and only records that are `!isPrivate && shareWithTrusted`.
+ * Records are filtered before any list, count or summary is built, so nothing downstream can leak the rest.
  */
-export type PersonaLens = 'owner' | 'trusted'
+export type PersonaLens = 'owner' | 'coowner' | 'trusted'
+
+export const LENS_OPTIONS: { value: PersonaLens; label: string }[] = [
+  { value: 'owner', label: 'Owner' },
+  { value: 'coowner', label: 'Co-Owner' },
+  { value: 'trusted', label: 'Trusted' },
+]
 
 const KEY = 'kosh_persona_lens'
 const listeners = new Set<() => void>()
 
 export function getPersonaLens(): PersonaLens {
   try {
-    return localStorage.getItem(KEY) === 'trusted' ? 'trusted' : 'owner'
+    const stored = localStorage.getItem(KEY)
+    return stored === 'trusted' || stored === 'coowner' ? stored : 'owner'
   } catch {
     return 'owner'
   }
@@ -43,18 +52,29 @@ export function usePersonaLens(): PersonaLens {
   return useSyncExternalStore(subscribe, getPersonaLens, () => 'owner' as const)
 }
 
-export const visibilityOf = (record: Pick<HouseholdRecord, 'visibility'>): RecordVisibility => record.visibility ?? 'household'
+type Flagged = Pick<HouseholdRecord, 'isPrivate' | 'shareWithTrusted' | 'visibility'>
 
-export function isVisibleInLens(record: Pick<HouseholdRecord, 'visibility'>, lens: PersonaLens): boolean {
-  return lens === 'owner' || visibilityOf(record) !== 'private'
+/** Explicit flags win; records saved by the first E1 build fall back to their `visibility` tier. */
+export const isPrivateRecord = (r: Flagged): boolean => r.isPrivate ?? r.visibility === 'private'
+export const isSharedWithTrusted = (r: Flagged): boolean => !isPrivateRecord(r) && (r.shareWithTrusted ?? r.visibility === 'trusted')
+
+export function isVisibleInLens(record: Flagged, lens: PersonaLens): boolean {
+  if (lens === 'owner') return true
+  return lens === 'coowner' ? !isPrivateRecord(record) : isSharedWithTrusted(record)
 }
 
 export const filterForLens = (records: HouseholdRecord[], lens: PersonaLens): HouseholdRecord[] =>
   lens === 'owner' ? records : records.filter((r) => isVisibleInLens(r, lens))
 
+/** What the active lens may do. Trusted is strictly read-only; only Owner may export or restore the whole vault. */
+export function useLensAccess() {
+  const lens = usePersonaLens()
+  return { lens, canWrite: lens !== 'trusted', canExport: lens === 'owner' }
+}
+
 /**
- * Legacy `db.documents` rows (never migrated, and with no visibility field) as the lens allows: none at all in
- * Trusted View, since there is no way to tell which of them the owner meant to keep private. `undefined` while loading.
+ * Legacy `db.documents` rows (never migrated, and with no privacy flags) as the lens allows: none at all in
+ * Trusted View, since nothing marks them as shared with a trusted person. Owner and Co-Owner see them. `undefined` while loading.
  */
 export function useLegacyDocuments(filter?: (doc: VaultDocument) => boolean): VaultDocument[] | undefined {
   const lens = usePersonaLens()

@@ -16,7 +16,8 @@ interface MemberAvatarStripProps {
   reports: Map<string, ReadinessReport>;
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-  onAdd: () => void;
+  /** Omitted in read-only lenses. */
+  onAdd?: () => void;
 }
 
 /** Horizontal row of member pills with live readiness badges, ending in a [+ Member] button. */
@@ -47,12 +48,14 @@ export const MemberAvatarStrip: React.FC<MemberAvatarStripProps> = ({ members, r
         </button>
       );
     })}
-    <button
-      type="button"
-      onClick={onAdd}
-      className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-cyan-500 hover:text-cyan-400 touch-manipulation"
-    >
-      <Plus className="h-3.5 w-3.5" /> Member
-    </button>
+    {onAdd && (
+      <button
+        type="button"
+        onClick={onAdd}
+        className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-cyan-500 hover:text-cyan-400 touch-manipulation"
+      >
+        <Plus className="h-3.5 w-3.5" /> Member
+      </button>
+    )}
   </div>
 );

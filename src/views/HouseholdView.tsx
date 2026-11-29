@@ -9,7 +9,7 @@ import { AssetStrip } from '../components/household/AssetStrip'
 import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
-import { useHouseholdRecords } from '../utils/personaLens'
+import { useHouseholdRecords, useLensAccess } from '../utils/personaLens'
 import { recordsForMember } from '../utils/floater'
 import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
 
@@ -31,6 +31,7 @@ export function HouseholdView() {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const records = useHouseholdRecords()
+  const { canWrite } = useLensAccess()
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)
@@ -88,7 +89,7 @@ export function HouseholdView() {
   const gapsFor = (categories: HouseholdCategory[]) => (report?.gaps ?? []).filter((g) => categories.includes(g.category) && g.severity !== 'recommended')
 
   const resolveGap = (gap: AuditGap) => {
-    if (!activeId) return
+    if (!activeId || !canWrite) return
     if (gap.subType === 'blood_group' && activeMember) return setEntityModal({ type: 'member', existing: activeMember })
     const nomineeRecordId = gap.id.split(':nominee:')[1]
     const existing =
@@ -130,9 +131,9 @@ export function HouseholdView() {
         reports={reports}
         selectedId={activeId}
         onSelect={setSelectedId}
-        onAdd={() => setEntityModal({ type: 'member' })}
+        onAdd={canWrite ? () => setEntityModal({ type: 'member' }) : undefined}
       />
-      <AssetStrip assets={assetList} reports={reports} selectedId={activeId} onSelect={setSelectedId} onAdd={() => setEntityModal({ type: 'asset' })} />
+      <AssetStrip assets={assetList} reports={reports} selectedId={activeId} onSelect={setSelectedId} onAdd={canWrite ? () => setEntityModal({ type: 'asset' }) : undefined} />
 
       {activeId && report && (
         <>
@@ -151,14 +152,16 @@ export function HouseholdView() {
                     {LIFE_STAGE_LABEL[report.lifeStage]} · {ageLabel}
                   </span>
                 )}
-                <button
-                  type="button"
-                  aria-label="Edit details"
-                  onClick={() => setEntityModal(activeMember ? { type: 'member', existing: activeMember } : { type: 'asset', existing: selectedAsset })}
-                  className="rounded-lg p-2.5 text-zinc-400 hover:text-zinc-100 active:bg-zinc-800 touch-manipulation"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
+                {canWrite && (
+                  <button
+                    type="button"
+                    aria-label="Edit details"
+                    onClick={() => setEntityModal(activeMember ? { type: 'member', existing: activeMember } : { type: 'asset', existing: selectedAsset })}
+                    className="rounded-lg p-2.5 text-zinc-400 hover:text-zinc-100 active:bg-zinc-800 touch-manipulation"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -218,7 +221,7 @@ export function HouseholdView() {
                     </div>
                   ) : undefined
                 }
-                onAdd={() => setDrawer({ defaults: { ownerId: activeId, category: section.categories[0] } })}
+                onAdd={canWrite ? () => setDrawer({ defaults: { ownerId: activeId, category: section.categories[0] } }) : undefined}
                 onOpenRecord={(record) => setDrawer({ record })}
               />
             ))}

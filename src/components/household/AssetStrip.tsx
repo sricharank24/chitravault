@@ -9,7 +9,8 @@ interface AssetStripProps {
   reports: Map<string, ReadinessReport>;
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-  onAdd: () => void;
+  /** Omitted in read-only lenses. */
+  onAdd?: () => void;
 }
 
 function AssetIcon({ asset, className }: { asset: HouseholdAsset; className?: string }) {
@@ -46,12 +47,14 @@ export const AssetStrip: React.FC<AssetStripProps> = ({ assets, reports, selecte
         </button>
       );
     })}
-    <button
-      type="button"
-      onClick={onAdd}
-      className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-amber-500 hover:text-amber-400 touch-manipulation"
-    >
-      <Plus className="h-3.5 w-3.5" /> Asset
-    </button>
+    {onAdd && (
+      <button
+        type="button"
+        onClick={onAdd}
+        className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-amber-500 hover:text-amber-400 touch-manipulation"
+      >
+        <Plus className="h-3.5 w-3.5" /> Asset
+      </button>
+    )}
   </div>
 );

@@ -4,7 +4,7 @@ import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
 import { db } from '../../db';
 import { useBackupHealth } from '../../utils/backupHealth';
 import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
-import { isVisibleInLens, setPersonaLens, usePersonaLens } from '../../utils/personaLens';
+import { isVisibleInLens, LENS_OPTIONS, setPersonaLens, usePersonaLens } from '../../utils/personaLens';
 import { useVaultExport } from '../settings/useVaultExport';
 
 interface AppHeaderProps {
@@ -35,16 +35,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
 
         <div className="flex items-center">
-        <div role="group" aria-label="View lens" className="mr-1 flex overflow-hidden rounded-md border border-zinc-700 font-mono text-[10px] font-bold uppercase tracking-wide">
-          {(['owner', 'trusted'] as const).map((value) => (
+        <div role="group" aria-label="View lens" className="mr-0.5 flex shrink-0 overflow-hidden rounded-md border border-zinc-700 font-mono text-[10px] font-bold tracking-tight">
+          {LENS_OPTIONS.map(({ value, label }) => (
             <button
               key={value}
               type="button"
               aria-pressed={lens === value}
               onClick={() => setPersonaLens(value)}
-              className={`min-h-8 px-2 touch-manipulation ${lens === value ? 'bg-accent-cyan-bright/20 text-accent-cyan-bright' : 'text-gray-500'}`}
+              className={`min-h-8 whitespace-nowrap px-1.5 touch-manipulation ${lens === value ? 'bg-accent-cyan-bright/20 text-accent-cyan-bright' : 'text-gray-500'}`}
             >
-              {value === 'owner' ? 'Owner' : 'Trusted View'}
+              {label}
             </button>
           ))}
         </div>
@@ -53,7 +53,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
           onClick={() => setPrivacyMasked(!masked)}
           aria-label={masked ? 'Show amounts' : 'Hide amounts'}
           aria-pressed={masked}
-          className="p-2.5 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
+          className="p-2 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
         >
           {masked ? <EyeOff className="w-5 h-5 text-accent-cyan-bright" /> : <Eye className="w-5 h-5" />}
         </button>
@@ -61,7 +61,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
           type="button"
           onClick={onSettingsClick}
           aria-label="Settings"
-          className="p-2.5 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
+          className="p-2 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
         >
           <Settings className="w-5 h-5" />
         </button>
@@ -69,7 +69,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
           type="button"
           onClick={onLockClick}
           aria-label="Lock Vault"
-          className="p-2.5 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
+          className="p-2 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
         >
           <Lock className="w-5 h-5" />
         </button>
