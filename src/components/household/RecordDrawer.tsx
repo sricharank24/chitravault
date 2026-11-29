@@ -13,6 +13,7 @@ import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocr
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
 import { MASK, usePrivacyMask } from '../../utils/privacyMode';
+import { useBackLayer } from '../../utils/backNavigation';
 import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { isPrivateRecord, isSharedWithTrusted, useLensAccess } from '../../utils/personaLens';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
@@ -1714,6 +1715,9 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
   // The record as last saved: the prop is a snapshot from when the drawer opened.
   const [current, setCurrent] = useState(record);
   const [isEditing, setIsEditing] = useState(record === undefined);
+  // Back closes the drawer; while editing an existing record it first returns to the detail sheet.
+  useBackLayer(true, onClose);
+  useBackLayer(isEditing && current !== undefined, () => setIsEditing(false));
 
   return (
     <div

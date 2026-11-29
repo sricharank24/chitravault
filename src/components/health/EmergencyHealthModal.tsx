@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { db } from '../../db';
 import { ActionButton } from '../ui/ActionButton';
+import { useBackLayer } from '../../utils/backNavigation';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'] as const;
 
@@ -25,6 +26,7 @@ interface EmergencyHealthModalProps {
  * chronic conditions, and how to reach the primary doctor.
  */
 export const EmergencyHealthModal: React.FC<EmergencyHealthModalProps> = ({ documentId, onSaved, onClose }) => {
+  useBackLayer(true, onClose);
   const isEditing = documentId !== undefined;
   const [isLoading, setIsLoading] = useState(isEditing);
   const [bloodGroup, setBloodGroup] = useState('');

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { db, type DocumentCategory } from '../../db';
 import { ActionButton } from '../ui/ActionButton';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface ContinuityDossierModalProps {
   /** When set, edits the existing dossier instead of creating a new one. */
@@ -32,6 +33,7 @@ export const ContinuityDossierModal: React.FC<ContinuityDossierModalProps> = ({
   onSaved,
   onClose,
 }) => {
+  useBackLayer(true, onClose);
   const isEditing = documentId !== undefined;
   const [isLoading, setIsLoading] = useState(isEditing);
   const [category, setCategory] = useState<DocumentCategory>(defaultCategory);

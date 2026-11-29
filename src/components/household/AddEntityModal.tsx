@@ -8,6 +8,7 @@ import { ActionButton } from '../ui/ActionButton';
 import { useLensAccess } from '../../utils/personaLens';
 import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { newId, ROLE_LABELS } from './householdConfig';
+import { useBackLayer } from '../../utils/backNavigation';
 
 type AddEntityModalProps =
   | { type: 'member'; existing?: HouseholdMember; /** Set when this is the only member, who can't be removed. */ isLastMember?: boolean; onSaved: (id: string) => void; onDeleted?: () => void; onClose: () => void }
@@ -25,6 +26,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
   // Deleting is owner-only; it would also reveal how many records (private ones included) a member owns.
   const { canExport: canDelete, space } = useLensAccess();
   const { type, onSaved, onClose } = props;
+  useBackLayer(true, onClose);
   const member = props.type === 'member' ? props.existing : undefined;
   const asset = props.type === 'asset' ? props.existing : undefined;
   const isEditing = Boolean(member ?? asset);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import type { InspectedBackup } from '../../utils/koshCryptoBackup';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface RestoreConfirmDialogProps {
   backup: InspectedBackup;
@@ -10,6 +11,7 @@ interface RestoreConfirmDialogProps {
 
 /** Shows what the newest picked backup is — name, date, record count — before the PIN is asked for. */
 export const RestoreConfirmDialog: React.FC<RestoreConfirmDialogProps> = ({ backup, onProceed, onCancel }) => {
+  useBackLayer(true, onCancel);
   const { bestFile, envelope, isLegacy } = backup;
   const exportedAt = new Date(envelope.exportedAt);
 

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { db } from '../../db';
 import { ActionButton } from '../ui/ActionButton';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface QuickAddContactModalProps {
   title: string;
@@ -26,6 +27,7 @@ export const QuickAddContactModal: React.FC<QuickAddContactModalProps> = ({
   onSaved,
   onClose,
 }) => {
+  useBackLayer(true, onClose);
   const [name, setName] = useState(suggestedName ?? '');
   const [relationship, setRelationship] = useState('');
   const [phone, setPhone] = useState('');

@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { QRCodeSVG } from 'qrcode.react'
 import { Check, Copy, QrCode, ScanLine, X } from 'lucide-react'
 import { db } from '../../db'
-import { generatePairingBundle, getOrCreateVaultId, importPairingBundle, EnvelopeError, type ImportedPairing, type SyncRole } from '../../utils/cryptoEnvelope'
-import { LOCAL_SPACE, ROLE_NAME, getActiveSpaceId, setActiveSpaceId } from '../../utils/vaultSpace'
+import { generatePairingBundle, getOrCreateVaultId, importPairingBundle, EnvelopeError, GENERIC_VAULT_NAME, type ImportedPairing, type SyncRole } from '../../utils/cryptoEnvelope'
+import { LOCAL_SPACE, ROLE_NAME, getActiveSpaceId, getDefaultVaultName, setActiveSpaceId } from '../../utils/vaultSpace'
+import { useBackLayer } from '../../utils/backNavigation'
 import { QrScannerPanel } from '../QrScannerPanel'
 
 const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
@@ -20,6 +21,7 @@ const primary = 'h-11 rounded bg-emerald-500 px-4 text-sm font-bold text-zinc-95
 const secondary = 'flex h-11 items-center justify-center gap-2 rounded border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-200 touch-manipulation'
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useBackLayer(true, onClose)
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:px-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-lg border border-zinc-800 bg-zinc-950 p-4 sm:rounded-lg">
@@ -38,11 +40,21 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 /** Owner side: choose a person + role, then show a one-time QR (and copyable code) carrying the key. */
 function GenerateModal({ onClose }: { onClose: () => void }) {
   const [label, setLabel] = useState('')
+  // What the other device will call this vault; starts as "<your name>'s Vault" and can be changed before generating.
+  const [vaultName, setVaultName] = useState('')
   const [role, setRole] = useState<SyncRole>('co_owner')
   const [payload, setPayload] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    void getDefaultVaultName().then((name) => live && setVaultName((current) => current || name))
+    return () => {
+      live = false
+    }
+  }, [])
 
   // Raw key material must not linger: it is dropped when the modal closes (the state dies with the component) and after a short window on screen.
   useEffect(() => {
@@ -62,7 +74,7 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
     setError(null)
     try {
       const vaultId = getOrCreateVaultId()
-      const bundle = await generatePairingBundle(role, vaultId)
+      const bundle = await generatePairingBundle(role, vaultId, vaultName)
       // The owner keeps the (non-extractable) key too: Track E4 needs it to encrypt envelopes for this person.
       await db.issued_pairings.add({ pairingId: crypto.randomUUID(), vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, pairedAt: Date.now() })
       setPayload(bundle.pairingPayload)
@@ -105,6 +117,7 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
       ) : (
         <>
           <input aria-label="Name" placeholder="Name (e.g. Wife, Bharat)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} className={field} />
+          <input aria-label="Vault name shown on their device" placeholder="Vault name shown on their device" value={vaultName} onChange={(e) => setVaultName(e.target.value)} maxLength={60} className={field} />
           <div role="radiogroup" aria-label="Role" className="flex flex-col gap-2">
             {ROLE_CHOICES.map((choice) => (
               <button
@@ -145,6 +158,8 @@ function LinkModal({ onClose }: { onClose: () => void }) {
       const result = await importPairingBundle(code.trim())
       if (result.vaultId === getOrCreateVaultId()) return setError('That is this device’s own vault code.')
       setImported(result)
+      // Pre-fill the owner's suggested name (a bare "My Household" would clash with your own, so that one is left blank).
+      setName(result.vaultName && result.vaultName !== GENERIC_VAULT_NAME ? result.vaultName : '')
     } catch (e) {
       setError(e instanceof EnvelopeError ? e.message : 'Could not read that code.')
     }
@@ -157,8 +172,12 @@ function LinkModal({ onClose }: { onClose: () => void }) {
     if (!imported) return
     if (!name.trim()) return setError('Give this vault a name.')
     try {
+      // Two people can share a first name: keep the switcher unambiguous.
+      const taken = new Set((await db.paired_vaults.toArray()).filter((v) => v.vaultId !== imported.vaultId).map((v) => v.label))
+      let label = name.trim()
+      for (let n = 2; taken.has(label); n++) label = `${name.trim()} (${n})`
       // `put` replaces a previous pairing with the same vault, e.g. when the owner re-issues you a different role.
-      await db.paired_vaults.put({ vaultId: imported.vaultId, label: name.trim(), role: imported.role, cryptoKey: imported.cryptoKey, pairedAt: Date.now() })
+      await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairedAt: Date.now() })
       onClose()
     } catch {
       setError('Could not save the vault. Please try again.')
@@ -218,6 +237,14 @@ export function SharePairPanel() {
     await db.issued_pairings.delete(pairingId)
   }
 
+  const [renaming, setRenaming] = useState<{ vaultId: string; text: string } | null>(null)
+  const saveRename = async () => {
+    if (!renaming) return
+    const text = renaming.text.trim()
+    if (text) await db.paired_vaults.update(renaming.vaultId, { label: text })
+    setRenaming(null)
+  }
+
   const unlink = async (vaultId: string, label: string) => {
     if (!window.confirm(`Remove "${label}" and the data it shared with this device?`)) return
     await db.transaction('rw', db.paired_vaults, db.household_members, db.household_assets, db.household_records, async () => {
@@ -268,15 +295,41 @@ export function SharePairPanel() {
           <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">Linked vaults</p>
           {linked?.map((v) => (
             <div key={v.vaultId} className={row}>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-zinc-100">{v.label}</span>
-                <span className="block font-mono text-[10px] text-zinc-500">
-                  {ROLE_NAME[v.role]} · {dateText(v.pairedAt)}
+              {renaming?.vaultId === v.vaultId ? (
+                <input
+                  aria-label="Vault name"
+                  autoFocus
+                  value={renaming.text}
+                  maxLength={60}
+                  onChange={(e) => setRenaming({ vaultId: v.vaultId, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveRename()
+                    if (e.key === 'Escape') setRenaming(null)
+                  }}
+                  className="h-9 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              ) : (
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-semibold text-zinc-100">{v.label}</span>
+                  <span className="block font-mono text-[10px] text-zinc-500">
+                    {ROLE_NAME[v.role]} · {dateText(v.pairedAt)}
+                  </span>
                 </span>
+              )}
+              <span className="flex shrink-0 items-center gap-1.5">
+                {renaming?.vaultId === v.vaultId ? (
+                  <button type="button" onClick={() => void saveRename()} className="rounded border border-emerald-500/40 px-2.5 py-1.5 font-mono text-[11px] font-bold text-emerald-300 touch-manipulation">
+                    Save
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setRenaming({ vaultId: v.vaultId, text: v.label })} className="rounded border border-zinc-700 px-2.5 py-1.5 font-mono text-[11px] font-bold text-zinc-300 touch-manipulation">
+                    Rename
+                  </button>
+                )}
+                <button type="button" onClick={() => void unlink(v.vaultId, v.label)} className={remove}>
+                  Remove
+                </button>
               </span>
-              <button type="button" onClick={() => void unlink(v.vaultId, v.label)} className={remove}>
-                Remove
-              </button>
             </div>
           ))}
         </div>

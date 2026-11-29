@@ -5,6 +5,7 @@ import { ActionButton } from '../ui/ActionButton';
 import { DataField } from '../ui/DataField';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { getAttachments } from '../../utils/attachments';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface CashlessPolicyModalProps {
   policies: VaultDocument[];
@@ -20,6 +21,7 @@ function dial(phone?: string) {
 
 /** Detail sheet for a cashless health policy, with a switcher when the household has several. */
 export const CashlessPolicyModal: React.FC<CashlessPolicyModalProps> = ({ policies, initialId, onAddPolicy, onClose }) => {
+  useBackLayer(true, onClose);
   const [selectedId, setSelectedId] = useState(initialId ?? policies[0]?.id);
   const policy = policies.find((p) => p.id === selectedId) ?? policies[0];
   // Records saved before the fast-save forms kept the helpline in `supportContact`.

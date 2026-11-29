@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { db } from '../../db';
 import { ActionButton } from '../ui/ActionButton';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface PhysicalAssetModalProps {
   /** When set, edits the existing registry entry instead of creating a new one. */
@@ -21,6 +22,7 @@ const labelClass = 'text-xs font-medium text-gray-400';
  * the only things that matter are where it is and who else can get to it.
  */
 export const PhysicalAssetModal: React.FC<PhysicalAssetModalProps> = ({ documentId, onSaved, onClose }) => {
+  useBackLayer(true, onClose);
   const isEditing = documentId !== undefined;
   const [isLoading, setIsLoading] = useState(isEditing);
   const [assetLabel, setAssetLabel] = useState('');

@@ -1,3 +1,4 @@
+import { useBackLayer } from '../utils/backNavigation'
 import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Delete, Fingerprint, Phone, X } from 'lucide-react'
@@ -71,6 +72,7 @@ function Keypad({ onDigit, onBackspace, onClear, disabled }: { onDigit: (d: stri
 
 /** Read-only emergency sheet reachable without unlocking. Shows only medical + health-insurance essentials — never IDs, vehicles, or financial records. */
 function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
+  useBackLayer(true, onClose)
   const householdMembers = useHouseholdMembers()
   const householdRecords = useHouseholdRecords()
   const householdAssets = useHouseholdAssets()

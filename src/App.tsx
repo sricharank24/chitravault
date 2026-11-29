@@ -16,6 +16,7 @@ import { SettingsView } from './views/SettingsView';
 import { migrateLegacyDocumentsIfNeeded } from './utils/householdMigration';
 import { EmergencyView } from './views/EmergencyView';
 import { HouseholdView } from './views/HouseholdView';
+import { installBackNavigation, useBackLayer } from './utils/backNavigation';
 import { useLegacyDocuments, useLensAccess } from './utils/personaLens';
 import { ContinuityView } from './views/ContinuityView';
 import {
@@ -53,6 +54,11 @@ export const App: React.FC = () => {
   if (lens === 'trusted' && activeTab === 'schedule') setActiveTab('vault');
   /** The Household tab shows the household model; this opens the older flat document vault instead. */
   const [legacyOpen, setLegacyOpen] = useState(false);
+  useEffect(() => installBackNavigation(), []);
+  // Back, topmost first: overlays register their own layers later, so they close before these.
+  useBackLayer(activeTab !== 'vault', () => setActiveTab('vault'));
+  useBackLayer(legacyOpen && legacyAllowed, () => setLegacyOpen(false));
+  useBackLayer(showSettings, () => setShowSettings(false));
   const [viewMode, setViewMode] = useState<'dashboard' | 'all-docs'>('dashboard');
   const [docsView, setDocsView] = useState<VaultViewState>({ mode: 'list' });
   const [pendingOnboardingItem, setPendingOnboardingItem] = useState<{

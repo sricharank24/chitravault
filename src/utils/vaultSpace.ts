@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import type { SyncRole } from './cryptoEnvelope'
+import { GENERIC_VAULT_NAME, type SyncRole } from './cryptoEnvelope'
 
 /**
  * Which vault the app is showing: this device's own household (`local`) or a vault paired from someone else.
@@ -36,6 +36,17 @@ function subscribe(listener: () => void) {
     listeners.delete(listener)
     window.removeEventListener('storage', listener)
   }
+}
+
+/**
+ * The name offered to a person being paired: "<primary member's first name>'s Vault", or "My Household" while there
+ * is no real name yet (the seeded "Me (Self)" placeholder does not count).
+ */
+export async function getDefaultVaultName(): Promise<string> {
+  const own = (await db.household_members.toArray()).filter((m) => !m.sourceVaultId)
+  const primary = own.find((m) => m.isPrimary) ?? own.find((m) => m.role === 'self')
+  const first = primary?.name.trim().split(/\s+/)[0]
+  return first && !/^me$/i.test(first) ? `${first}'s Vault` : GENERIC_VAULT_NAME
 }
 
 /** A paired vault as the UI sees it: never includes the key. */

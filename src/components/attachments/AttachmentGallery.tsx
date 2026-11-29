@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { FileText, X } from 'lucide-react'
 import { isPdf, useObjectUrls } from '../../utils/attachments'
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface AttachmentGalleryProps {
   attachments: Blob[]
@@ -12,6 +13,7 @@ export function AttachmentGallery({ attachments, title }: AttachmentGalleryProps
   const blobs = useMemo(() => attachments, [attachments])
   const urls = useObjectUrls(blobs)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
+  useBackLayer(openIndex !== null, () => setOpenIndex(null))
 
   if (blobs.length === 0) return null
 

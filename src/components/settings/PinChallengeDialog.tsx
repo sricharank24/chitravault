@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ActionButton } from '../ui/ActionButton';
+import { useBackLayer } from '../../utils/backNavigation';
 
 interface PinChallengeDialogProps {
   title: string;
@@ -13,6 +14,7 @@ interface PinChallengeDialogProps {
 
 /** Modal PIN prompt used to seal a backup on export and to open a .kosh backup on restore. */
 export const PinChallengeDialog: React.FC<PinChallengeDialogProps> = ({ title, description, submitLabel, onSubmit, onCancel }) => {
+  useBackLayer(true, onCancel);
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);

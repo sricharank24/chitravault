@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import jsQR from 'jsqr'
 import { Upload, X } from 'lucide-react'
+import { useBackLayer } from '../utils/backNavigation'
 
 interface QrScannerPanelProps {
   onResult: (data: string) => void
@@ -37,6 +38,7 @@ export function QrScannerPanel({ onResult, onClose, title = 'Scan Recovery QR' }
   const streamRef = useRef<MediaStream | null>(null)
   const frameRef = useRef<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useBackLayer(true, onClose)
 
   useEffect(() => {
     let isActive = true

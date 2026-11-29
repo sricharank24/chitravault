@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Building2, Car, FileText, IdCard, Landmark, ShieldCheck, Tv, X } from 'lucide-react';
+import { useBackLayer } from '../../utils/backNavigation';
 
 export type AddRecordChoice =
   | 'vehicle'
@@ -24,6 +25,7 @@ const OPTION_CLASS =
 
 /** Tactical bottom sheet behind the Dashboard's "Add Record" button: one tap straight into a type-specific creation form. */
 export const AddRecordSheet: React.FC<AddRecordSheetProps> = ({ onChoose, onClose }) => {
+  useBackLayer(true, onClose);
   const [step, setStep] = useState<'root' | 'insurance' | 'identity'>('root');
 
   const rootOptions: { choice: AddRecordChoice | 'insurance' | 'identity-menu'; label: string; icon: React.ReactNode }[] = [
