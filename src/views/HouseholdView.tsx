@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { Pencil, ShieldAlert } from 'lucide-react'
-import { db } from '../db'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
 import { MemberAvatarStrip } from '../components/household/MemberAvatarStrip'
@@ -9,7 +7,7 @@ import { AssetStrip } from '../components/household/AssetStrip'
 import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
-import { useHouseholdRecords, useLensAccess } from '../utils/personaLens'
+import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLensAccess } from '../utils/personaLens'
 import { recordsForMember } from '../utils/floater'
 import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
 
@@ -28,8 +26,8 @@ function ScoreBar({ score }: { score: number }) {
 }
 
 export function HouseholdView() {
-  const members = useLiveQuery(() => db.household_members.toArray(), [])
-  const assets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const members = useHouseholdMembers()
+  const assets = useHouseholdAssets()
   const records = useHouseholdRecords()
   const { lens, canWrite } = useLensAccess()
   // Scores, gaps and "missing document" prompts are for people who can act on them; the Trusted viewer only reads shared records.

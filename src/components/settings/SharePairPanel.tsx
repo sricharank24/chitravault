@@ -1,0 +1,289 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { QRCodeSVG } from 'qrcode.react'
+import { Check, Copy, QrCode, ScanLine, X } from 'lucide-react'
+import { db } from '../../db'
+import { generatePairingBundle, getOrCreateVaultId, importPairingBundle, EnvelopeError, type ImportedPairing, type SyncRole } from '../../utils/cryptoEnvelope'
+import { LOCAL_SPACE, ROLE_NAME, getActiveSpaceId, setActiveSpaceId } from '../../utils/vaultSpace'
+import { QrScannerPanel } from '../QrScannerPanel'
+
+const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
+  { role: 'co_owner', title: 'Co-Owner (Spouse — Read/Write)', hint: 'Sees and edits every non-private record.' },
+  { role: 'trusted_viewer', title: 'Trusted Viewer (Emergency — Read-Only)', hint: 'Sees only records tagged Trusted. Cannot change anything.' },
+]
+
+/** Raw key material is on screen for at most this long. */
+const QR_VISIBLE_MS = 120_000
+
+const field = 'h-11 w-full rounded border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none'
+const primary = 'h-11 rounded bg-emerald-500 px-4 text-sm font-bold text-zinc-950 disabled:opacity-50 touch-manipulation'
+const secondary = 'flex h-11 items-center justify-center gap-2 rounded border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-200 touch-manipulation'
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:px-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-lg border border-zinc-800 bg-zinc-950 p-4 sm:rounded-lg">
+        <div className="flex items-center justify-between">
+          <h3 className="font-mono text-sm font-bold tracking-wider text-zinc-100">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-zinc-400 hover:text-white touch-manipulation">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** Owner side: choose a person + role, then show a one-time QR (and copyable code) carrying the key. */
+function GenerateModal({ onClose }: { onClose: () => void }) {
+  const [label, setLabel] = useState('')
+  const [role, setRole] = useState<SyncRole>('co_owner')
+  const [payload, setPayload] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  // Raw key material must not linger: it is dropped when the modal closes (the state dies with the component) and after a short window on screen.
+  useEffect(() => {
+    if (!payload) return
+    const timer = setTimeout(() => setPayload(null), QR_VISIBLE_MS)
+    return () => clearTimeout(timer)
+  }, [payload])
+
+  const close = () => {
+    setPayload(null)
+    onClose()
+  }
+
+  const generate = async () => {
+    if (!label.trim()) return setError('Enter a name for this person.')
+    setBusy(true)
+    setError(null)
+    try {
+      const vaultId = getOrCreateVaultId()
+      const bundle = await generatePairingBundle(role, vaultId)
+      // The owner keeps the (non-extractable) key too: Track E4 needs it to encrypt envelopes for this person.
+      await db.issued_pairings.add({ pairingId: crypto.randomUUID(), vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, pairedAt: Date.now() })
+      setPayload(bundle.pairingPayload)
+    } catch {
+      setError('Could not create a pairing code. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const copy = async () => {
+    if (!payload) return
+    try {
+      await navigator.clipboard.writeText(payload)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('Copy blocked — scan the QR instead.')
+    }
+  }
+
+  return (
+    <Modal title="GENERATE PAIRING QR" onClose={close}>
+      {payload ? (
+        <>
+          <div className="mx-auto rounded bg-white p-3">
+            <QRCodeSVG value={payload} size={200} level="M" />
+          </div>
+          <p className="text-center text-xs text-zinc-400">
+            Scan this on {label.trim()}&apos;s device. Anyone who scans it gets {ROLE_NAME[role]} access, so show it only to them. It disappears when you close this or after 2 minutes.
+          </p>
+          <button type="button" onClick={copy} className={secondary}>
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy Pairing Code'}
+          </button>
+          {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
+          <button type="button" onClick={close} className={primary}>
+            Done
+          </button>
+        </>
+      ) : (
+        <>
+          <input aria-label="Name" placeholder="Name (e.g. Wife, Bharat)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} className={field} />
+          <div role="radiogroup" aria-label="Role" className="flex flex-col gap-2">
+            {ROLE_CHOICES.map((choice) => (
+              <button
+                key={choice.role}
+                type="button"
+                role="radio"
+                aria-checked={role === choice.role}
+                onClick={() => setRole(choice.role)}
+                className={`rounded border p-3 text-left touch-manipulation ${role === choice.role ? 'border-cyan-400 bg-cyan-950/40' : 'border-zinc-800 bg-zinc-900/90'}`}
+              >
+                <span className={`block text-sm font-semibold ${role === choice.role ? 'text-cyan-300' : 'text-zinc-200'}`}>{choice.title}</span>
+                <span className="block text-xs text-zinc-400">{choice.hint}</span>
+              </button>
+            ))}
+          </div>
+          {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
+          <button type="button" onClick={generate} disabled={busy} className={primary}>
+            {busy ? 'Generating…' : 'Generate QR'}
+          </button>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+/** Receiving side: scan or paste a pairing code, name the vault, store its key. */
+function LinkModal({ onClose }: { onClose: () => void }) {
+  const [scanning, setScanning] = useState(false)
+  const [pasted, setPasted] = useState('')
+  const [imported, setImported] = useState<ImportedPairing | null>(null)
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const handleCode = useCallback(async (code: string) => {
+    setScanning(false)
+    setError(null)
+    try {
+      const result = await importPairingBundle(code.trim())
+      if (result.vaultId === getOrCreateVaultId()) return setError('That is this device’s own vault code.')
+      setImported(result)
+    } catch (e) {
+      setError(e instanceof EnvelopeError ? e.message : 'Could not read that code.')
+    }
+  }, [])
+
+  // Stable identity: the scanner restarts the camera whenever its callback changes.
+  const handleScan = useCallback((data: string) => void handleCode(data), [handleCode])
+
+  const save = async () => {
+    if (!imported) return
+    if (!name.trim()) return setError('Give this vault a name.')
+    try {
+      // `put` replaces a previous pairing with the same vault, e.g. when the owner re-issues you a different role.
+      await db.paired_vaults.put({ vaultId: imported.vaultId, label: name.trim(), role: imported.role, cryptoKey: imported.cryptoKey, pairedAt: Date.now() })
+      onClose()
+    } catch {
+      setError('Could not save the vault. Please try again.')
+    }
+  }
+
+  if (scanning) return <QrScannerPanel title="Scan Pairing QR" onResult={handleScan} onClose={() => setScanning(false)} />
+
+  return (
+    <Modal title="LINK ANOTHER VAULT" onClose={onClose}>
+      {imported ? (
+        <>
+          <p className="text-xs text-zinc-400">
+            You will join as <span className="font-bold text-cyan-300">{ROLE_NAME[imported.role]}</span>
+            {imported.role === 'trusted_viewer' ? ' (read-only).' : ' (read/write on shared records).'}
+          </p>
+          <input aria-label="Vault name" placeholder="Vault name (e.g. Sricharan's Vault)" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={field} />
+          {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
+          <button type="button" onClick={save} className={primary}>
+            Save Vault
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={() => setScanning(true)} className={secondary}>
+            <ScanLine className="h-4 w-4" /> Scan QR
+          </button>
+          <textarea
+            aria-label="Pairing code"
+            placeholder="…or paste the pairing code (KOSH1.…)"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            rows={3}
+            className="w-full rounded border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
+          />
+          {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
+          <button type="button" onClick={() => void handleCode(pasted)} disabled={!pasted.trim()} className={primary}>
+            Use Code
+          </button>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+const dateText = (ms: number) => new Date(ms).toLocaleDateString()
+
+/** Settings → Share & Pair Device. Rendered only for the owner of their own household. */
+export function SharePairPanel() {
+  const [modal, setModal] = useState<'generate' | 'link' | null>(null)
+  // Keys are deliberately left out of what the UI holds.
+  const issued = useLiveQuery(async () => (await db.issued_pairings.toArray()).map(({ pairingId, label, role, pairedAt }) => ({ pairingId, label, role, pairedAt })), [])
+  const linked = useLiveQuery(async () => (await db.paired_vaults.toArray()).map(({ vaultId, label, role, pairedAt }) => ({ vaultId, label, role, pairedAt })), [])
+
+  const revoke = async (pairingId: string, label: string) => {
+    if (!window.confirm(`Stop sharing with ${label}? They keep anything already on their device.`)) return
+    await db.issued_pairings.delete(pairingId)
+  }
+
+  const unlink = async (vaultId: string, label: string) => {
+    if (!window.confirm(`Remove "${label}" and the data it shared with this device?`)) return
+    await db.transaction('rw', db.paired_vaults, db.household_members, db.household_assets, db.household_records, async () => {
+      await db.paired_vaults.delete(vaultId)
+      await db.household_members.filter((m) => m.sourceVaultId === vaultId).delete()
+      await db.household_assets.filter((a) => a.sourceVaultId === vaultId).delete()
+      await db.household_records.filter((r) => r.sourceVaultId === vaultId).delete()
+    })
+    if (getActiveSpaceId() === vaultId) setActiveSpaceId(LOCAL_SPACE)
+  }
+
+  const row = 'flex min-h-12 items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-900/90 px-3 py-2'
+  const remove = 'shrink-0 rounded border border-rose-500/40 px-2.5 py-1.5 font-mono text-[11px] font-bold text-rose-300 touch-manipulation'
+
+  return (
+    <section className="space-y-2">
+      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Share &amp; Pair Device</h2>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setModal('generate')} className={secondary}>
+          <QrCode className="h-4 w-4" /> Pairing QR
+        </button>
+        <button type="button" onClick={() => setModal('link')} className={secondary}>
+          <ScanLine className="h-4 w-4" /> Link Vault
+        </button>
+      </div>
+
+      {(issued?.length ?? 0) > 0 && (
+        <div className="space-y-1.5">
+          <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">Paired devices</p>
+          {issued?.map((p) => (
+            <div key={p.pairingId} className={row}>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-zinc-100">{p.label}</span>
+                <span className="block font-mono text-[10px] text-zinc-500">
+                  {ROLE_NAME[p.role]} · {dateText(p.pairedAt)}
+                </span>
+              </span>
+              <button type="button" onClick={() => void revoke(p.pairingId, p.label)} className={remove}>
+                Revoke
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(linked?.length ?? 0) > 0 && (
+        <div className="space-y-1.5">
+          <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">Linked vaults</p>
+          {linked?.map((v) => (
+            <div key={v.vaultId} className={row}>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-zinc-100">{v.label}</span>
+                <span className="block font-mono text-[10px] text-zinc-500">
+                  {ROLE_NAME[v.role]} · {dateText(v.pairedAt)}
+                </span>
+              </span>
+              <button type="button" onClick={() => void unlink(v.vaultId, v.label)} className={remove}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {modal === 'generate' && <GenerateModal onClose={() => setModal(null)} />}
+      {modal === 'link' && <LinkModal onClose={() => setModal(null)} />}
+    </section>
+  )
+}

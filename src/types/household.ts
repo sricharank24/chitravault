@@ -24,6 +24,8 @@ export interface HouseholdMember {
   dob?: string // YYYY-MM-DD
   bloodGroup?: BloodGroup
   isPrimary?: boolean
+  /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
+  sourceVaultId?: string
   createdAt: string
   updatedAt: string
 }
@@ -33,6 +35,8 @@ export interface HouseholdAsset {
   type: AssetType
   name: string
   identifier?: string // Reg No, PID, SAS number
+  /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
+  sourceVaultId?: string
   createdAt: string
   updatedAt: string
 }
@@ -62,6 +66,8 @@ export interface HouseholdRecord {
   /** Photos / PDFs uploaded against this record, stored on the record itself (not indexed). */
   attachments?: Blob[]
   legacyDocumentId?: string // pointer to legacy document row if migrated
+  /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
+  sourceVaultId?: string
   createdAt: string
   updatedAt: string
 }

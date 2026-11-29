@@ -111,9 +111,11 @@ export async function buildVaultBackup(): Promise<VaultBackup> {
     db.documents.toArray(),
     db.contacts.toArray(),
     db.cadences.toArray(),
-    db.household_members.toArray(),
-    db.household_assets.toArray(),
-    db.household_records.toArray(),
+    // Only this device's own household: data imported from paired vaults belongs to those vaults, and paired
+    // vault keys (`paired_vaults` / `issued_pairings`) are deliberately never part of a backup.
+    db.household_members.filter((m) => !m.sourceVaultId).toArray(),
+    db.household_assets.filter((a) => !a.sourceVaultId).toArray(),
+    db.household_records.filter((r) => !r.sourceVaultId).toArray(),
   ])
 
   const serializedDocuments = await Promise.all(
@@ -289,9 +291,9 @@ export async function restoreVaultBackup(backup: VaultBackup): Promise<void> {
       await db.cadences.clear()
       await db.cadences.bulkAdd(tasks)
     }
-    await db.household_members.clear()
-    await db.household_assets.clear()
-    await db.household_records.clear()
+    await db.household_members.filter((m) => !m.sourceVaultId).delete()
+    await db.household_assets.filter((a) => !a.sourceVaultId).delete()
+    await db.household_records.filter((r) => !r.sourceVaultId).delete()
     await db.household_members.bulkAdd(householdMembers)
     await db.household_assets.bulkAdd(householdAssets)
     await db.household_records.bulkAdd(householdRecords)

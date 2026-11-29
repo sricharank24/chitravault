@@ -1,4 +1,4 @@
-import { useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
+import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
 import { MASK, usePrivacyMask } from '../utils/privacyMode'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
@@ -554,12 +554,13 @@ const hasExpiry = (doc: VaultDocument) => Boolean(doc.expiryDate)
 
 export function RadarView({ onOpenDocument }: RadarViewProps) {
   const expiringDocuments = useLegacyDocuments(hasExpiry)
-  const { canWrite } = useLensAccess()
-  // Cadences carry no sharing flags, so the read-only Trusted lens sees household expiries only.
-  const allCadences = useLiveQuery(() => (canWrite ? db.cadences.toArray() : []), [canWrite])
+  const { canWrite, isLocalSpace } = useLensAccess()
+  // Cadences are this device's own tasks and carry no sharing flags: a paired vault and the read-only Trusted lens never show them.
+  const ownCadences = canWrite && isLocalSpace
+  const allCadences = useLiveQuery(() => (ownCadences ? db.cadences.toArray() : []), [ownCadences])
   const householdRecords = useHouseholdRecords()
-  const householdMembers = useLiveQuery(() => db.household_members.toArray(), [])
-  const householdAssets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const householdMembers = useHouseholdMembers()
+  const householdAssets = useHouseholdAssets()
   const [openRecordId, setOpenRecordId] = useState<string | null>(null)
   const [anchorDay, setAnchorDay] = useState(() => getStoredAnchorDay())
   const [isDormantExpanded, setIsDormantExpanded] = useState(false)
@@ -692,12 +693,12 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         </div>
       </div>
 
-      {canWrite && <QuickAddCadenceBar />}
+      {ownCadences && <QuickAddCadenceBar />}
 
       <section className="flex flex-col gap-3 text-left">
         {allCadences === undefined && <p className="py-6 text-left text-sm text-gray-500">Loading…</p>}
 
-        {isEmpty && canWrite && (
+        {isEmpty && ownCadences && (
           <div className="flex flex-col items-start gap-3 border border-dashed border-vault px-3 py-8 text-left">
             <p className="text-sm font-medium text-gray-300">Nothing on the radar yet</p>
             <ActionButton

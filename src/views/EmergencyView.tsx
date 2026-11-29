@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ClipboardCopy, TriangleAlert } from 'lucide-react'
-import { db } from '../db'
-import { useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
+import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
 import { extractEmergencyData } from '../services/emergencySync'
 import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData, mergeCardData, NOT_RECORDED } from '../utils/emergencyCard'
 
@@ -13,9 +11,9 @@ import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData,
  */
 export function EmergencyView() {
   const documents = useLegacyDocuments()
-  const members = useLiveQuery(() => db.household_members.toArray(), [])
+  const members = useHouseholdMembers()
   const records = useHouseholdRecords()
-  const assets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const assets = useHouseholdAssets()
   const { canWrite } = useLensAccess()
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 

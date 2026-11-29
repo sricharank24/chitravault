@@ -205,6 +205,33 @@ export async function putRestoredDocuments(docs: (VaultDocument | LegacyVehicleD
   }
 }
 
+/**
+ * A vault shared WITH this device (this device is the Co-Owner or Trusted Viewer). Keyed by the other vault's id.
+ * The CryptoKey is stored non-extractable: IndexedDB persists the key object itself, so its bytes never reach
+ * localStorage, JS strings or a backup.
+ */
+export interface PairedVault {
+  vaultId: string
+  label: string
+  role: 'co_owner' | 'trusted_viewer'
+  cryptoKey: CryptoKey
+  pairedAt: number
+  lastSyncedAt?: number
+}
+
+/** A pairing this device (the owner) handed out. One row per paired person, since they all share this device's vaultId. */
+export interface IssuedPairing {
+  pairingId: string
+  /** This device's own vault id (the same for every pairing it issues). */
+  vaultId: string
+  label: string
+  role: 'co_owner' | 'trusted_viewer'
+  /** Kept so Track E4 can encrypt envelopes for this peer; deleting the row stops sending to them. */
+  cryptoKey: CryptoKey
+  pairedAt: number
+  lastSyncedAt?: number
+}
+
 class ChitravaultDB extends Dexie {
   documents!: EntityTable<VaultDocument, 'id'>
   contacts!: EntityTable<Contact, 'id'>
@@ -212,6 +239,8 @@ class ChitravaultDB extends Dexie {
   household_members!: EntityTable<HouseholdMember, 'id'>
   household_assets!: EntityTable<HouseholdAsset, 'id'>
   household_records!: EntityTable<HouseholdRecord, 'id'>
+  paired_vaults!: EntityTable<PairedVault, 'vaultId'>
+  issued_pairings!: EntityTable<IssuedPairing, 'pairingId'>
 
   constructor() {
     // Preview/sandbox build: a separate database from production's 'chitravault', so this branch never reads or writes live data.
@@ -273,6 +302,20 @@ class ChitravaultDB extends Dexie {
       household_members: 'id',
       household_assets: 'id',
       household_records: 'id, ownerId, category',
+    })
+
+    // v6 (Track E3): paired vaults and the pairings this device issued. Purely additive; existing tables are
+    // re-declared unchanged. `sourceVaultId` on household rows needs no index (it is filtered in memory).
+    this.version(6).stores({
+      documents:
+        '++id, title, category, documentNumber, issuedDate, expiryDate, isImportantForEmergency, recordType, createdAt, updatedAt',
+      contacts: '++id, name, relationship, phone, email, createdAt, updatedAt',
+      cadences: '++id, category, nextDueDate',
+      household_members: 'id',
+      household_assets: 'id',
+      household_records: 'id, ownerId, category',
+      paired_vaults: 'vaultId',
+      issued_pairings: 'pairingId',
     })
   }
 }

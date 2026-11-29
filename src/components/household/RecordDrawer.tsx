@@ -13,6 +13,7 @@ import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocr
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
 import { MASK, usePrivacyMask } from '../../utils/privacyMode';
+import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { isPrivateRecord, isSharedWithTrusted, useLensAccess } from '../../utils/personaLens';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
@@ -318,7 +319,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
   const [isPrivate, setIsPrivate] = useState(record ? isPrivateRecord(record) : false);
   const [shareTrusted, setShareTrusted] = useState(record ? isSharedWithTrusted(record) : false);
-  const canDelete = useLensAccess().canWrite;
+  const { canWrite: canDelete, space } = useLensAccess();
   const [electorName, setElectorName] = useState(details.elector_name ?? '');
   const [constituency, setConstituency] = useState(details.constituency ?? '');
   const [partSerial, setPartSerial] = useState(details.part_serial ?? '');
@@ -492,6 +493,8 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       const saved: HouseholdRecord = {
         ...record,
         id: record?.id ?? newId('rec'),
+        // New records belong to the space they are created in; existing ones keep theirs.
+        sourceVaultId: record ? record.sourceVaultId : sourceVaultIdOf(space),
         ownerId,
         category,
         subType,

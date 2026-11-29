@@ -1,4 +1,4 @@
-import { useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
+import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Delete, Fingerprint, Phone, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -71,9 +71,9 @@ function Keypad({ onDigit, onBackspace, onClear, disabled }: { onDigit: (d: stri
 
 /** Read-only emergency sheet reachable without unlocking. Shows only medical + health-insurance essentials — never IDs, vehicles, or financial records. */
 function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
-  const householdMembers = useLiveQuery(() => db.household_members.toArray(), [])
+  const householdMembers = useHouseholdMembers()
   const householdRecords = useHouseholdRecords()
-  const householdAssets = useLiveQuery(() => db.household_assets.toArray(), [])
+  const householdAssets = useHouseholdAssets()
   const emergency = extractEmergencyData(householdMembers ?? [], householdRecords ?? [], householdAssets ?? [])
   const contacts = useLiveQuery(() => db.contacts.toArray(), []) ?? []
   const documents = useLegacyDocuments() ?? []

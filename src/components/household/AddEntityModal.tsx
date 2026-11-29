@@ -6,6 +6,7 @@ import { countOwnedRecords, deleteHouseholdMember } from '../../utils/householdM
 import type { AssetType, BloodGroup, HouseholdAsset, HouseholdMember, MemberRole } from '../../types/household';
 import { ActionButton } from '../ui/ActionButton';
 import { useLensAccess } from '../../utils/personaLens';
+import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { newId, ROLE_LABELS } from './householdConfig';
 
 type AddEntityModalProps =
@@ -22,7 +23,7 @@ const labelClass = 'text-xs font-medium text-zinc-400';
 /** Creates (or edits) a household member or a vehicle / property, then hands back its id so the caller can select it. */
 export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
   // Deleting is owner-only; it would also reveal how many records (private ones included) a member owns.
-  const canDelete = useLensAccess().canExport;
+  const { canExport: canDelete, space } = useLensAccess();
   const { type, onSaved, onClose } = props;
   const member = props.type === 'member' ? props.existing : undefined;
   const asset = props.type === 'asset' ? props.existing : undefined;
@@ -75,6 +76,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
           dob: dob || undefined,
           bloodGroup: bloodGroup || undefined,
           isPrimary: member?.isPrimary,
+          sourceVaultId: member ? member.sourceVaultId : sourceVaultIdOf(space),
           createdAt: member?.createdAt ?? now,
           updatedAt: now,
         };
@@ -86,6 +88,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
           type: assetType,
           name: name.trim(),
           identifier: identifier.trim() || undefined,
+          sourceVaultId: asset ? asset.sourceVaultId : sourceVaultIdOf(space),
           createdAt: asset?.createdAt ?? now,
           updatedAt: now,
         };

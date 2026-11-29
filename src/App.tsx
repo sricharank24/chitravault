@@ -42,7 +42,9 @@ export const App: React.FC = () => {
     }
   }, []);
   const auth = useAuthSession();
-  const { lens, canExport } = useLensAccess();
+  const { lens, canExport, isLocalSpace } = useLensAccess();
+  // The legacy document vault is this device's own, unflagged data: never shown in a paired vault or to Trusted.
+  const legacyAllowed = isLocalSpace && lens !== 'trusted';
   const [setupSkipped, setSetupSkipped] = useState(false);
   const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
   const [activeTab, setActiveTab] = useState<TabType>('vault');
@@ -131,9 +133,9 @@ export const App: React.FC = () => {
         <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
 
-          {!showSettings && activeTab === 'vault' && (!legacyOpen || lens === 'trusted') && <HouseholdView />}
+          {!showSettings && activeTab === 'vault' && (!legacyOpen || !legacyAllowed) && <HouseholdView />}
 
-          {!showSettings && activeTab === 'vault' && legacyOpen && lens !== 'trusted' && (
+          {!showSettings && activeTab === 'vault' && legacyOpen && legacyAllowed && (
             <>
               <button
                 type="button"

@@ -6,6 +6,23 @@ import { Upload, X } from 'lucide-react'
 interface QrScannerPanelProps {
   onResult: (data: string) => void
   onClose: () => void
+  title?: string
+}
+
+// Minimal typing for the native BarcodeDetector (not in lib.dom for every TS version).
+interface NativeBarcodeDetector {
+  detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>
+}
+type NativeBarcodeDetectorCtor = new (options?: { formats?: string[] }) => NativeBarcodeDetector
+
+/** The browser's own QR detector when it has one (fast, on-device); jsQR covers everything else. */
+function createNativeDetector(): NativeBarcodeDetector | null {
+  const Ctor = (window as unknown as { BarcodeDetector?: NativeBarcodeDetectorCtor }).BarcodeDetector
+  try {
+    return Ctor ? new Ctor({ formats: ['qr_code'] }) : null
+  } catch {
+    return null
+  }
 }
 
 /** Decodes whatever QR code is present in a single ImageData frame, or null if none is found. */
@@ -14,7 +31,7 @@ function decodeImageData(imageData: ImageData): string | null {
 }
 
 /** Camera-based QR scanner with an image-upload fallback — both paths decode via the same jsQR routine, so behavior is identical regardless of browser camera support. */
-export function QrScannerPanel({ onResult, onClose }: QrScannerPanelProps) {
+export function QrScannerPanel({ onResult, onClose, title = 'Scan Recovery QR' }: QrScannerPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -23,10 +40,23 @@ export function QrScannerPanel({ onResult, onClose }: QrScannerPanelProps) {
 
   useEffect(() => {
     let isActive = true
+    const native = createNativeDetector()
 
-    function tick() {
+    async function tick() {
       const video = videoRef.current
       const canvas = canvasRef.current
+      if (native && video && video.readyState === video.HAVE_ENOUGH_DATA) {
+        try {
+          const found = (await native.detect(video))[0]?.rawValue
+          if (found && isActive) {
+            onResult(found)
+            return
+          }
+        } catch {
+          // Detector failed on this frame: fall through to jsQR below.
+        }
+      }
+      if (!isActive) return
       if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
         canvas.width = video.videoWidth
         canvas.height = video.videoHeight
@@ -40,7 +70,7 @@ export function QrScannerPanel({ onResult, onClose }: QrScannerPanelProps) {
           }
         }
       }
-      frameRef.current = requestAnimationFrame(tick)
+      frameRef.current = requestAnimationFrame(() => void tick())
     }
 
     async function start() {
@@ -55,7 +85,7 @@ export function QrScannerPanel({ onResult, onClose }: QrScannerPanelProps) {
           videoRef.current.srcObject = stream
           await videoRef.current.play()
         }
-        tick()
+        void tick()
       } catch {
         setError('Camera unavailable — use "Upload QR Image" below instead.')
       }
@@ -97,7 +127,7 @@ export function QrScannerPanel({ onResult, onClose }: QrScannerPanelProps) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/95">
       <div className="flex items-center justify-between border-b border-vault bg-vault-base px-4 py-3">
-        <span className="text-sm font-semibold text-gray-100">Scan Recovery QR</span>
+        <span className="text-sm font-semibold text-gray-100">{title}</span>
         <button type="button" onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-100">
           <X className="h-5 w-5" />
         </button>

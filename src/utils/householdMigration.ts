@@ -34,7 +34,7 @@ function toHouseholdRecord(doc: VaultDocument): HouseholdRecord {
  */
 export async function migrateLegacyDocumentsIfNeeded(): Promise<void> {
   await db.transaction('rw', db.documents, db.household_members, db.household_records, async () => {
-    if ((await db.household_members.count()) === 0) {
+    if ((await db.household_members.filter((m) => !m.sourceVaultId).count()) === 0) {
       const now = new Date().toISOString()
       const self: HouseholdMember = {
         id: PRIMARY_MEMBER_ID,
@@ -47,7 +47,7 @@ export async function migrateLegacyDocumentsIfNeeded(): Promise<void> {
       await db.household_members.add(self)
     }
 
-    if ((await db.household_records.count()) > 0) return
+    if ((await db.household_records.filter((r) => !r.sourceVaultId).count()) > 0) return
     const legacy = (await db.documents.toArray()).filter((doc) => !isLegacyMemberRow(doc))
     if (legacy.length === 0) return
     await db.household_records.bulkPut(legacy.map(toHouseholdRecord))
