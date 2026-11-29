@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePersonaLens } from '../utils/personaLens'
 import { BackButton } from '../components/ui/BackButton'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { BackupPanel } from '../components/settings/BackupPanel'
@@ -48,6 +49,7 @@ function SwitchRow({ label, hint, checked, onChange }: SwitchRowProps) {
 export function SettingsView({ onBack }: SettingsViewProps) {
   const [audio, setAudio] = useState(isAudioFeedbackEnabled)
   const [haptic, setHaptic] = useState(isHapticFeedbackEnabled)
+  const lens = usePersonaLens()
   const hapticSupported = typeof navigator !== 'undefined' && 'vibrate' in navigator
 
   const toggleAudio = (next: boolean) => {
@@ -86,6 +88,9 @@ export function SettingsView({ onBack }: SettingsViewProps) {
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Vault Management</h2>
         <ChangePinPanel />
+        {lens === 'trusted' ? (
+          <p className="rounded border border-zinc-800 bg-zinc-900/90 p-3 font-mono text-[11px] text-zinc-400">Backup and restore are available in Owner view.</p>
+        ) : (
         <BackupPanel
           onRestored={() => {
             // Preferences may have just been rehydrated from the backup.
@@ -93,6 +98,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
             setHaptic(isHapticFeedbackEnabled())
           }}
         />
+        )}
       </section>
     </div>
   )

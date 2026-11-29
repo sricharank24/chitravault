@@ -14,6 +14,9 @@ export type HouseholdCategory =
 
 export type NomineeStatus = 'registered' | 'missing' | 'na'
 
+/** Who may see a record. Absent means `household`, so records saved before this field existed need no migration. `private` records stay on this device and must never be synced. */
+export type RecordVisibility = 'household' | 'trusted' | 'private'
+
 export interface HouseholdMember {
   id: string
   name: string
@@ -47,6 +50,8 @@ export interface HouseholdRecord {
   nomineeStatus?: NomineeStatus
   nomineeName?: string
   notes?: string
+  /** See RecordVisibility; `undefined` is treated as `household`. */
+  visibility?: RecordVisibility
   attachmentId?: string
   /** Document-specific extras with no column of their own: nameOnDoc, linkedMobile, fatherName, placeOfIssue, issueDate, ifsc, and per-policy fields (sum_assured, plan_type, covered_members, …). Values are text, except covered_members (a list of member ids) and member_tpa_ids (member id → that member's TPA / beneficiary id). */
   details?: Record<string, string | string[] | Record<string, string>>

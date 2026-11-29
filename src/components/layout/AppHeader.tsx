@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
 import { db } from '../../db';
 import { useBackupHealth } from '../../utils/backupHealth';
 import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
+import { isVisibleInLens, setPersonaLens, usePersonaLens } from '../../utils/personaLens';
 import { useVaultExport } from '../settings/useVaultExport';
 
 interface AppHeaderProps {
@@ -14,7 +15,8 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsClick }) => {
   const { isStale, daysSince } = useBackupHealth();
   // Anything worth backing up: records in either the household model or the older document store.
-  const hasRecords = (useLiveQuery(async () => (await db.documents.count()) + (await db.household_records.count()), [], 0) ?? 0) > 0;
+  const lens = usePersonaLens();
+  const hasRecords = (useLiveQuery(async () => (lens === 'trusted' ? 0 : await db.documents.count()) + (await db.household_records.filter((r) => isVisibleInLens(r, lens)).count()), [lens], 0) ?? 0) > 0;
   const masked = usePrivacyMask();
   const { requestExport, dialog, isExporting } = useVaultExport();
 
@@ -33,6 +35,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
 
         <div className="flex items-center">
+        <div role="group" aria-label="View lens" className="mr-1 flex overflow-hidden rounded-md border border-zinc-700 font-mono text-[10px] font-bold uppercase tracking-wide">
+          {(['owner', 'trusted'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={lens === value}
+              onClick={() => setPersonaLens(value)}
+              className={`min-h-8 px-2 touch-manipulation ${lens === value ? 'bg-accent-cyan-bright/20 text-accent-cyan-bright' : 'text-gray-500'}`}
+            >
+              {value === 'owner' ? 'Owner' : 'Trusted View'}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => setPrivacyMasked(!masked)}
@@ -61,7 +76,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
       </div>
 
-      {isStale && hasRecords && (
+      {isStale && hasRecords && lens === 'owner' && (
         <button
           type="button"
           onClick={requestExport}

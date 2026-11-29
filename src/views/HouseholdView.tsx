@@ -9,6 +9,7 @@ import { AssetStrip } from '../components/household/AssetStrip'
 import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
+import { useHouseholdRecords } from '../utils/personaLens'
 import { recordsForMember } from '../utils/floater'
 import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
 
@@ -29,7 +30,7 @@ function ScoreBar({ score }: { score: number }) {
 export function HouseholdView() {
   const members = useLiveQuery(() => db.household_members.toArray(), [])
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
-  const records = useLiveQuery(() => db.household_records.toArray(), [])
+  const records = useHouseholdRecords()
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)

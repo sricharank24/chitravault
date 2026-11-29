@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ClipboardCopy, TriangleAlert } from 'lucide-react'
 import { db } from '../db'
+import { useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
 import { extractEmergencyData } from '../services/emergencySync'
 import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData, mergeCardData, NOT_RECORDED } from '../utils/emergencyCard'
 
@@ -11,9 +12,9 @@ import { buildEmergencyPayload, cardDataFromHousehold, extractEmergencyCardData,
  * ready to paste into the phone's Medical ID / lock-screen note.
  */
 export function EmergencyView() {
-  const documents = useLiveQuery(() => db.documents.toArray(), [])
+  const documents = useLegacyDocuments()
   const members = useLiveQuery(() => db.household_members.toArray(), [])
-  const records = useLiveQuery(() => db.household_records.toArray(), [])
+  const records = useHouseholdRecords()
   const assets = useLiveQuery(() => db.household_assets.toArray(), [])
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 

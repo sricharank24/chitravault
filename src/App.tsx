@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type VaultDocument } from './db';
+import type { VaultDocument } from './db';
 import { AppHeader } from './components/layout/AppHeader';
 import { BottomNav, type TabType } from './components/layout/BottomNav';
 import { DashboardView } from './components/dashboard/DashboardView';
@@ -17,6 +16,8 @@ import { SettingsView } from './views/SettingsView';
 import { migrateLegacyDocumentsIfNeeded } from './utils/householdMigration';
 import { EmergencyView } from './views/EmergencyView';
 import { HouseholdView } from './views/HouseholdView';
+import { TrustedSummaryCard } from './components/household/TrustedSummaryCard';
+import { useLegacyDocuments, usePersonaLens } from './utils/personaLens';
 import { ContinuityView } from './views/ContinuityView';
 import {
   useOnboardingState,
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
     }
   }, []);
   const auth = useAuthSession();
+  const lens = usePersonaLens();
   const [setupSkipped, setSetupSkipped] = useState(false);
   const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
   const [activeTab, setActiveTab] = useState<TabType>('vault');
@@ -56,7 +58,7 @@ export const App: React.FC = () => {
   } | null>(null);
 
   const onboarding = useOnboardingState();
-  const documents = useLiveQuery(() => db.documents.toArray()) || [];
+  const documents = useLegacyDocuments() ?? [];
 
   const openDocument = (doc: VaultDocument) => {
     setDocsView({ mode: 'detail', id: doc.id });
@@ -125,12 +127,19 @@ export const App: React.FC = () => {
       >
         <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
 
+        {lens === 'trusted' && (
+          <div role="status" className="border-b border-cyan-500/30 bg-cyan-950/30 px-4 py-1.5 text-center font-mono text-[11px] font-bold tracking-wide text-cyan-300 print:hidden">
+            Trusted View Active — Private records hidden
+          </div>
+        )}
+
         <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
+          {lens === 'trusted' && !showSettings && <TrustedSummaryCard />}
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
 
-          {!showSettings && activeTab === 'vault' && !legacyOpen && <HouseholdView />}
+          {!showSettings && activeTab === 'vault' && (!legacyOpen || lens === 'trusted') && <HouseholdView />}
 
-          {!showSettings && activeTab === 'vault' && legacyOpen && (
+          {!showSettings && activeTab === 'vault' && legacyOpen && lens === 'owner' && (
             <>
               <button
                 type="button"
@@ -167,7 +176,8 @@ export const App: React.FC = () => {
           {!showSettings && activeTab === 'emergency' && (
             <div className="space-y-6">
               <EmergencyView />
-              <ContinuityView />
+              {/* Cold-storage recovery sheets export the whole vault, private records included. */}
+              {lens === 'owner' && <ContinuityView />}
             </div>
           )}
         </main>

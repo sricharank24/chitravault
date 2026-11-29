@@ -17,7 +17,17 @@
 - **B10 (Voter ID Cleanup):** Stripped expiry date and nominee fields; displays EPIC No., Elector Name, Constituency, Part/Serial.
 - **C3 (Vehicle RC OCR):** Client-side canvas compression (`1600px` WebP) + grayscale/contrast enhancement before Tesseract OCR, regex extraction for Reg No., 17-char VIN, fuel type, validity, and raw text fallback drawer.
 - **D4 (PIN Change):** Settings flow updating local PIN hash/salt without altering Dexie records.
+- **E1 (3-Tier Visibility & Trusted View Lens):** see "Visibility Architecture" below.
 
 ## Next Planned Tracks
-- **E1:** Spouse Persona Lens switcher and filtered household view.
-- **E2–E5:** Multi-device WebCrypto E2EE sync, QR pairing, and Cloudflare Worker relay (no automated third-party dead-man switches).
+- **E2–E5:** Multi-device WebCrypto E2EE sync, QR pairing, and Cloudflare Worker relay (no automated third-party dead-man switches). **Sync must exclude every record whose `visibility === 'private'`** (filter before serialising/encrypting, not on the receiving side). `household` and `trusted` records may sync.
+
+## Visibility Architecture (Track E1)
+- **Field:** `HouseholdRecord.visibility?: 'household' | 'trusted' | 'private'` (`src/types/household.ts`). `undefined` means `household`, so existing Dexie rows need no migration and the schema/indexes are unchanged. The drawer stores `household` as no value.
+  - `household`: shared family essentials (default). `trusted`: sensitive financial/legal records for a spouse or trusted person. `private`: device-only, hidden from Trusted View, never synced.
+- **Lens:** `src/utils/personaLens.ts` persists `'owner' | 'trusted'` in `localStorage` (`kosh_persona_lens`, default `owner`). Exports `usePersonaLens`, `useHouseholdRecords()` (lens-filtered live query), `filterForLens`, `isVisibleInLens`, `visibilityOf`.
+- **Rule:** read household records through `useHouseholdRecords()` (or `filterForLens`), never `db.household_records.toArray()` directly in UI code, so `private` records are dropped before any list, count, readiness score, radar timeline or emergency card is built. Consumers today: `HouseholdView`, `RadarView`, `EmergencyView`, `LockScreen` crisis sheet, `AppHeader` record count, `TrustedSummaryCard`.
+- **Trusted View behaviour:** header `Owner | Trusted View` pill (beside the privacy eye); top banner "Trusted View Active — Private records hidden"; `TrustedSummaryCard` (floater health policy + TPA helpline, term life + helpline, emergency contacts; money masked via `privacyMode`); record deletion, member deletion, and backup/export are disabled or hidden (a backup would contain private records).
+- **UI:** `RecordDrawer` edit mode has a 3-pill Visibility selector; the read view badges `Trusted` / `Private · device only`.
+- **Legacy `db.documents`:** these rows have no visibility field, so Trusted View suppresses them entirely via `useLegacyDocuments()` (`personaLens.ts`): the lock-screen crisis sheet, Emergency tab, Schedule/Radar expiries, the legacy vault (`DashboardView`/`VaultView` fall back to `HouseholdView`), the header record count, and `ContinuityView` (its recovery sheets export the whole vault). Read legacy documents through that hook, not `db.documents.toArray()`.
+- **Known gaps:** `vaultBackup` is a whole-vault owner export and still includes `private` records by design (hidden in Trusted View). A migrated household record still shows its original document's photos via `legacyDocumentId`, governed by that record's own visibility.

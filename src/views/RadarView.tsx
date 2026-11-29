@@ -1,3 +1,4 @@
+import { useHouseholdRecords, useLegacyDocuments } from '../utils/personaLens'
 import { MASK, usePrivacyMask } from '../utils/privacyMode'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
@@ -549,10 +550,12 @@ const BUCKET_SECTIONS: { id: Exclude<CycleBucket, 'DORMANT_FUTURE'>; label: stri
   { id: 'NEXT_CYCLE', label: 'Next Cycle' },
 ]
 
+const hasExpiry = (doc: VaultDocument) => Boolean(doc.expiryDate)
+
 export function RadarView({ onOpenDocument }: RadarViewProps) {
-  const expiringDocuments = useLiveQuery(() => db.documents.filter((doc) => Boolean(doc.expiryDate)).toArray(), [])
+  const expiringDocuments = useLegacyDocuments(hasExpiry)
   const allCadences = useLiveQuery(() => db.cadences.toArray(), [])
-  const householdRecords = useLiveQuery(() => db.household_records.toArray(), [])
+  const householdRecords = useHouseholdRecords()
   const householdMembers = useLiveQuery(() => db.household_members.toArray(), [])
   const householdAssets = useLiveQuery(() => db.household_assets.toArray(), [])
   const [openRecordId, setOpenRecordId] = useState<string | null>(null)
