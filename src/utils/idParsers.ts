@@ -90,3 +90,60 @@ export function extractPan(text: string): string | null {
   }
   return fallback
 }
+
+// --- Indian vehicle Registration Certificate (RC) ---------------------------------
+
+export interface VehicleRcFields {
+  /** `KA01AB1234`, no separators. */
+  registrationNumber: string | null
+  /** 17-character chassis number / VIN (never contains I, O or Q). */
+  chassisNumber: string | null
+  /** Title-cased: Petrol, Diesel, CNG, Electric, Hybrid. */
+  fuelType: string | null
+  /** ISO yyyy-mm-dd: the "Regn. upto" / validity date. */
+  validUpto: string | null
+}
+
+const RC_REG_RE = /\b([A-Z]{2})[\s-]?(\d{2})[\s-]?([A-Z]{1,3})[\s-]?(\d{4})\b/
+const RC_VIN_RE = /\b[A-HJ-NPR-Z0-9]{17}\b/g
+const RC_FUEL_RE = /\b(PETROL|DIESEL|CNG|ELECTRIC|EV|HYBRID)\b/i
+const RC_DATE_RE = /\b(\d{2})[-/](\d{2})[-/](\d{4})\b/g
+const RC_VALIDITY_RE = /valid|up\s*to|expiry/i
+
+function rcIsoDate(day: string, month: string, year: string): string | null {
+  const d = Number(day)
+  const m = Number(month)
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null
+  return `${year}-${month}-${day}`
+}
+
+/** Best-effort RC field extraction from OCR text. Every field is null when not found. */
+export function extractVehicleRc(text: string): VehicleRcFields {
+  const upper = text.toUpperCase()
+
+  const reg = upper.match(RC_REG_RE)
+  const registrationNumber = reg ? `${reg[1]}${reg[2]}${reg[3]}${reg[4]}` : null
+
+  // A real VIN mixes letters and digits; this skips long all-digit or all-letter runs.
+  const chassisNumber = [...upper.matchAll(RC_VIN_RE)].map((m) => m[0]).find((v) => /\d/.test(v) && /[A-Z]/.test(v)) ?? null
+
+  const fuel = text.match(RC_FUEL_RE)?.[1].toUpperCase()
+  const fuelType = !fuel ? null : fuel === 'CNG' ? 'CNG' : fuel === 'EV' ? 'Electric' : fuel[0] + fuel.slice(1).toLowerCase()
+
+  // Prefer a date on a "valid / upto" line; otherwise the latest date on the card (registration date comes first).
+  let labelled: string | null = null
+  const all: string[] = []
+  for (const line of text.split(/\n+/)) {
+    const keywordAt = line.search(RC_VALIDITY_RE)
+    for (const m of line.matchAll(RC_DATE_RE)) {
+      const iso = rcIsoDate(m[1], m[2], m[3])
+      if (!iso) continue
+      all.push(iso)
+      // The date that follows the keyword, so "Regn 12/03/2019 Upto 11/03/2034" yields the latter.
+      if (!labelled && keywordAt >= 0 && (m.index ?? 0) > keywordAt) labelled = iso
+    }
+  }
+  const validUpto = labelled ?? (all.length > 0 ? [...all].sort().at(-1)! : null)
+
+  return { registrationNumber, chassisNumber, fuelType, validUpto }
+}

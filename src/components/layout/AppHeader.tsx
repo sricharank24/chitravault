@@ -1,8 +1,9 @@
 import React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Settings } from 'lucide-react';
+import { Eye, EyeOff, Lock, Settings } from 'lucide-react';
 import { db } from '../../db';
 import { useBackupHealth } from '../../utils/backupHealth';
+import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
 import { useVaultExport } from '../settings/useVaultExport';
 
 interface AppHeaderProps {
@@ -14,6 +15,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
   const { isStale, daysSince } = useBackupHealth();
   // Anything worth backing up: records in either the household model or the older document store.
   const hasRecords = (useLiveQuery(async () => (await db.documents.count()) + (await db.household_records.count()), [], 0) ?? 0) > 0;
+  const masked = usePrivacyMask();
   const { requestExport, dialog, isExporting } = useVaultExport();
 
   return (
@@ -31,6 +33,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
 
         <div className="flex items-center">
+        <button
+          type="button"
+          onClick={() => setPrivacyMasked(!masked)}
+          aria-label={masked ? 'Show amounts' : 'Hide amounts'}
+          aria-pressed={masked}
+          className="p-2.5 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
+        >
+          {masked ? <EyeOff className="w-5 h-5 text-accent-cyan-bright" /> : <Eye className="w-5 h-5" />}
+        </button>
         <button
           type="button"
           onClick={onSettingsClick}

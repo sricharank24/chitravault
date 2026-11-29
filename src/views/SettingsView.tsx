@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BackButton } from '../components/ui/BackButton'
+import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { BackupPanel } from '../components/settings/BackupPanel'
 import {
   isAudioFeedbackEnabled,
@@ -84,6 +85,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Vault Management</h2>
+        <ChangePinPanel />
         <BackupPanel
           onRestored={() => {
             // Preferences may have just been rehydrated from the backup.

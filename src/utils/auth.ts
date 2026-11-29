@@ -91,6 +91,25 @@ export async function verifyPin(pin: string): Promise<boolean> {
   return true
 }
 
+export type ChangePinResult = 'ok' | 'wrong_current' | 'invalid_new' | 'locked'
+
+/**
+ * Replaces the PIN after verifying the current one (sharing the failed-attempt lockout). A fresh salt is
+ * generated; the registered biometric and every Dexie record are left untouched, since the PIN only gates the UI
+ * and no data is encrypted with a PIN-derived key.
+ */
+export async function changePin(currentPin: string, newPin: string): Promise<ChangePinResult> {
+  if (getLockoutSecondsRemaining() > 0) return 'locked'
+  if (!(await verifyPin(currentPin))) {
+    recordFailedAttempt()
+    return getLockoutSecondsRemaining() > 0 ? 'locked' : 'wrong_current'
+  }
+  clearFailedAttempts()
+  if (!isValidPinFormat(newPin)) return 'invalid_new'
+  await setupPin(newPin)
+  return 'ok'
+}
+
 // --- Failed-attempt rate limiting (persisted so a reload doesn't reset it) ---
 
 interface Lockout {

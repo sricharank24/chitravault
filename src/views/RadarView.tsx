@@ -1,3 +1,4 @@
+import { MASK, usePrivacyMask } from '../utils/privacyMode'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -37,15 +38,16 @@ function getSnoozeBoundaryIso(bucket: CycleBucket, anchorDay: number): string {
   return bucket === 'THIS_CYCLE' ? getCurrentCycleWindow(anchorDay).endIso : getNextCycleWindow(anchorDay).endIso
 }
 
-const rupees = (amount: number) => `₹${amount.toLocaleString('en-IN')}`
+const rupees = (amount: number, masked = false) => (masked ? MASK : `₹${amount.toLocaleString('en-IN')}`)
 
 /** The row's signed amount: money out reads as -₹, money in as +₹. */
 function SignedAmount({ amount, flow, dimmed }: { amount: number; flow: FlowType; dimmed: boolean }) {
+  const masked = usePrivacyMask()
   const color = dimmed ? 'text-zinc-600' : flow === 'incoming' ? 'text-emerald-400' : 'text-gray-200'
   return (
     <span className={`font-mono text-xs font-bold ${color}`}>
       {flow === 'incoming' ? '+' : '-'}
-      {rupees(amount)}
+      {rupees(amount, masked)}
     </span>
   )
 }
@@ -81,6 +83,7 @@ function sectionNet(items: RadarRowItem[]): number | null {
 }
 
 function NetBadge({ net, label = 'NET:', suffix = '' }: { net: number; label?: string; suffix?: string }) {
+  const masked = usePrivacyMask()
   const tone =
     net > 0
       ? 'text-amber-400 bg-amber-950/40 border-amber-500/30'
@@ -91,7 +94,7 @@ function NetBadge({ net, label = 'NET:', suffix = '' }: { net: number; label?: s
   return (
     <span className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] ${tone}`}>
       {label} {sign}
-      {rupees(Math.abs(net))}
+      {rupees(Math.abs(net), masked)}
       {suffix}
     </span>
   )

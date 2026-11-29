@@ -1,5 +1,6 @@
 import * as Tesseract from 'tesseract.js'
-import { extractAadhaar, extractPan } from './idParsers'
+import { extractAadhaar, extractPan, extractVehicleRc } from './idParsers'
+import type { VehicleRcFields } from './idParsers'
 
 /**
  * On-device OCR plumbing. Tesseract.js already runs the engine in its own Web Worker, so recognition never
@@ -8,7 +9,8 @@ import { extractAadhaar, extractPan } from './idParsers'
  * fetched from a CDN, which is also what lets scanning work offline.
  */
 
-const MAX_EDGE = 1600
+/** Longest edge (px) of the image handed to Tesseract; also the storage size for attachments (see imageCompressor). */
+export const MAX_EDGE = 1600
 /** The idle worker holds ~100MB of WASM memory, so it is released shortly after the last scan. */
 const IDLE_TERMINATE_MS = 30_000
 const SCANNABLE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -84,7 +86,18 @@ export async function preprocessForOcr(image: Blob): Promise<Blob> {
   if (!ctx) throw new Error('Canvas unavailable')
   ctx.drawImage(source, 0, 0, w, h)
   if ('close' in source) source.close()
+  return enhanceCanvasForOcr(canvas)
+}
 
+/**
+ * Grayscale + contrast-stretch a canvas in place and encode it as PNG for Tesseract. Exported so a
+ * rasterized PDF page (drawn onto a canvas by a PDF renderer, if one is added) can take the same path.
+ */
+export function enhanceCanvasForOcr(canvas: HTMLCanvasElement): Promise<Blob> {
+  const w = canvas.width
+  const h = canvas.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return Promise.reject(new Error('Canvas unavailable'))
   const frame = ctx.getImageData(0, 0, w, h)
   const px = frame.data
   const histogram = new Uint32Array(256)
@@ -148,6 +161,8 @@ export interface IdScanResult {
   aadhaar: string | null
   /** `ABCDE1234F`. */
   pan: string | null
+  /** Vehicle RC fields (registration number, chassis, fuel, validity); each null when not found. */
+  rc: VehicleRcFields
   rawText: string
 }
 
@@ -165,7 +180,7 @@ export function scanIdImage(image: Blob, onProgress?: OcrProgress): Promise<IdSc
       const worker = await getWorker()
       const { data } = await worker.recognize(prepared)
       const rawText = data.text ?? ''
-      return { aadhaar: extractAadhaar(rawText), pan: extractPan(rawText), rawText }
+      return { aadhaar: extractAadhaar(rawText), pan: extractPan(rawText), rc: extractVehicleRc(rawText), rawText }
     } finally {
       progressListener = null
       activeScans--

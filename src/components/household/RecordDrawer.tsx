@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookUser, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BookUser, Car, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
@@ -12,6 +12,7 @@ import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
 import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocrWorker';
 import { formatIndianCompact, formatIndianWords, groupIndian } from '../../utils/indianCurrency';
 import { extractPhoneNumbers, toTelHref } from '../../utils/phone';
+import { MASK, usePrivacyMask } from '../../utils/privacyMode';
 import { categoriesForOwner, CATEGORY_LABELS, newId, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
@@ -26,12 +27,18 @@ interface RecordDrawerProps {
   onClose: () => void;
 }
 
-type Variant = 'aadhaar' | 'pan' | 'passport' | 'bank_account' | 'insurance' | 'generic';
+type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'bank_account' | 'insurance' | 'generic';
+
+/** Document types whose card photo is read on-device to fill in fields. */
+type ScanKind = 'aadhaar' | 'pan' | 'rc';
+
+const DEPOSITORIES = ['CDSL', 'NSDL'] as const;
+const FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
 
 const INSURANCE_SUBTYPES = ['mediclaim', 'term_life', 'employer_life', 'cashless_card', 'insurance', 'vehicle_insurance', 'motor_insurance'];
 
 function variantOf(subType: string): Variant {
-  if (subType === 'aadhaar' || subType === 'pan' || subType === 'passport') return subType;
+  if (subType === 'aadhaar' || subType === 'pan' || subType === 'passport' || subType === 'voter_id' || subType === 'demat' || subType === 'rc') return subType;
   if (subType === 'savings_account') return 'bank_account';
   return INSURANCE_SUBTYPES.includes(subType) ? 'insurance' : 'generic';
 }
@@ -62,6 +69,9 @@ const STYLES: Record<Variant, VariantStyle> = {
   aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'bg-amber-500 text-zinc-950 hover:bg-amber-400' },
   pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'bg-cyan-400 text-zinc-950 hover:bg-cyan-300' },
   passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'bg-yellow-400 text-zinc-950 hover:bg-yellow-300' },
+  voter_id: { edge: 'border-l-orange-400', icon: 'text-orange-400 bg-orange-500/10', tag: 'text-orange-400', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'bg-orange-400 text-zinc-950 hover:bg-orange-300' },
+  demat: { edge: 'border-l-violet-400', icon: 'text-violet-400 bg-violet-500/10', tag: 'text-violet-400', tagText: 'Demat Account', Icon: TrendingUp, button: 'bg-violet-500 text-white hover:bg-violet-400' },
+  rc: { edge: 'border-l-sky-400', icon: 'text-sky-400 bg-sky-500/10', tag: 'text-sky-400', tagText: 'Vehicle RC', Icon: Car, button: 'bg-sky-400 text-zinc-950 hover:bg-sky-300' },
   bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'bg-blue-500 text-white hover:bg-blue-400' },
   insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' },
   generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400' },
@@ -93,6 +103,13 @@ function formatNumber(variant: Variant, raw: string): string {
       return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     case 'bank_account':
       return digits(raw, 18);
+    case 'voter_id':
+      return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    case 'demat':
+      // CDSL: 16 digits; NSDL: "IN" + 14 digits. Either way 16 letters / digits.
+      return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+    case 'rc':
+      return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
     default:
       return raw;
   }
@@ -145,6 +162,10 @@ function autoTitle(variant: Variant, subType: string, institution: string, owner
       return `PAN${suffix}`;
     case 'passport':
       return `Passport${suffix}`;
+    case 'voter_id':
+      return `Voter ID${suffix}`;
+    case 'demat':
+      return `${org ? `${org} ` : ''}Demat${suffix}`;
     case 'bank_account':
       return `${org ? `${org} ` : ''}Account${suffix}`;
     case 'insurance':
@@ -221,8 +242,9 @@ function headerTitleFor(variant: Variant, subType: string): string {
 
 function headerSubtitleFor(variant: Variant, institution: string, category: HouseholdCategory): string {
   if (variant === 'aadhaar' || variant === 'pan' || variant === 'passport') return 'Government of India';
-  if (variant === 'bank_account' || variant === 'insurance') {
-    return institution.trim() || (variant === 'bank_account' ? 'Choose a bank' : 'Enter the insurer');
+  if (variant === 'voter_id') return 'Election Commission of India';
+  if (variant === 'bank_account' || variant === 'insurance' || variant === 'demat') {
+    return institution.trim() || (variant === 'bank_account' ? 'Choose a bank' : variant === 'demat' ? 'Enter the broker' : 'Enter the insurer');
   }
   return CATEGORY_LABELS[category];
 }
@@ -272,6 +294,14 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
   const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
   const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
+  const [electorName, setElectorName] = useState(details.elector_name ?? '');
+  const [constituency, setConstituency] = useState(details.constituency ?? '');
+  const [partSerial, setPartSerial] = useState(details.part_serial ?? '');
+  const [depository, setDepository] = useState(details.depository ?? '');
+  const [clientCode, setClientCode] = useState(details.client_code ?? '');
+  const [settlementBank, setSettlementBank] = useState(details.settlement_bank ?? '');
+  const [chassis, setChassis] = useState(details.chassis_number ?? '');
+  const [fuel, setFuel] = useState(details.fuel_type ?? '');
   const [nomineeStatus, setNomineeStatus] = useState<NomineeStatus | ''>(record?.nomineeStatus ?? '');
   const [title, setTitle] = useState(() =>
     record && record.title !== autoTitle(initialVariant, record.subType, record.institutionOrIssuer ?? '', ownerNameOf(record.ownerId)) ? record.title : '',
@@ -279,6 +309,8 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [notes, setNotes] = useState(record?.notes ?? '');
   const [attachments, setAttachments] = useState<Blob[]>(record?.attachments ?? []);
   // Reading the card photo on-device: idle → scanning → detected (number filled, or already matching) | suggest (differs from what was typed).
+  // Raw OCR text of the last scan (null until a scan has run), so a field hidden by glare can still be copied by hand.
+  const [scanText, setScanText] = useState<string | null>(null);
   const [scan, setScan] = useState<{ state: 'idle' | 'scanning' | 'detected' | 'suggest'; progress: number; value?: string }>({
     state: 'idle',
     progress: 0,
@@ -291,17 +323,17 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const ownerName = ownerNameOf(ownerId);
 
   // Latest values for the async scan callback, which would otherwise see stale state.
-  const latest = useRef({ variant, number });
+  const latest = useRef({ variant, number, chassis, fuel, expiry });
   useEffect(() => {
-    latest.current = { variant, number };
+    latest.current = { variant, number, chassis, fuel, expiry };
   });
   const scanId = useRef(0);
-  const scanVariant = variant === 'aadhaar' || variant === 'pan';
+  const scanVariant = variant === 'aadhaar' || variant === 'pan' || variant === 'rc';
 
   // Release the OCR worker's memory when the form goes away.
   useEffect(() => () => disposeOcrWorker(), []);
 
-  const runScan = async (file: File, kind: 'aadhaar' | 'pan') => {
+  const runScan = async (file: File, kind: ScanKind) => {
     const id = ++scanId.current;
     setScan({ state: 'scanning', progress: 0 });
     try {
@@ -310,6 +342,30 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       );
       // The user may have moved on (changed document type, or scanned another photo) while this ran.
       if (id !== scanId.current || latest.current.variant !== kind) return;
+      setScanText(result.rawText);
+      if (kind === 'rc') {
+        // Fill only what is still empty: never overwrite what the user typed.
+        const { registrationNumber, chassisNumber, fuelType, validUpto } = result.rc;
+        const cur = latest.current;
+        let filled = false;
+        if (registrationNumber && !cur.number) {
+          setNumber(registrationNumber);
+          filled = true;
+        }
+        if (chassisNumber && !cur.chassis) {
+          setChassis(chassisNumber);
+          filled = true;
+        }
+        if (fuelType && !cur.fuel) {
+          setFuel(fuelType);
+          filled = true;
+        }
+        if (validUpto && !cur.expiry) {
+          setExpiry(validUpto);
+          filled = true;
+        }
+        return setScan(filled ? { state: 'detected', progress: 1 } : { state: 'idle', progress: 0 });
+      }
       const found = kind === 'aadhaar' ? result.aadhaar : result.pan;
       if (!found) return setScan({ state: 'idle', progress: 0 }); // no match: stay quiet, they can type it
       const typed = latest.current.number;
@@ -330,7 +386,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const handleAttachmentsAdded = (blobs: Blob[], firstImage?: File) => {
     setAttachments((prev) => [...prev, ...blobs]);
     // Only photos (jpeg / png / webp) are read; PDFs and other types are skipped without comment.
-    if ((variant === 'aadhaar' || variant === 'pan') && firstImage && isScannableImage(firstImage)) void runScan(firstImage, variant);
+    if ((variant === 'aadhaar' || variant === 'pan' || variant === 'rc') && firstImage && isScannableImage(firstImage)) void runScan(firstImage, variant);
   };
   const ownerKind = ownerKindOfId(ownerId, members, assets);
 
@@ -352,6 +408,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const changeSubType = (value: string) => {
     scanId.current++; // a scan still running for the old document type is discarded
     setScan({ state: 'idle', progress: 0 });
+    setScanText(null);
     setSubType(value);
     setCategory(categoryOfSubType(value, category));
     setNumber((prev) => formatNumber(variantOf(value), prev));
@@ -382,6 +439,10 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     if (variant === 'aadhaar' && mobile && mobile.length !== 10) return 'Mobile number must be 10 digits.';
     if (variant === 'pan' && number && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(number)) return 'PAN looks like ABCDE1234F.';
     if (variant === 'bank_account' && ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return 'IFSC looks like HDFC0001234.';
+    if (variant === 'demat' && number) {
+      if (number.length !== 16) return 'BO ID must be 16 characters.';
+      if (depository === 'CDSL' && !/^\d{16}$/.test(number)) return 'A CDSL BO ID is 16 digits.';
+    }
     return null;
   };
 
@@ -427,6 +488,24 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.expiryDate = expiry || undefined;
         setDetail('placeOfIssue', placeOfIssue);
         setDetail('issueDate', issueDate);
+      } else if (variant === 'voter_id') {
+        // Expiry and nominee don't apply to a voter ID: those fields are left exactly as stored.
+        saved.accountOrPolicyNumber = number || undefined;
+        setDetail('elector_name', electorName);
+        setDetail('constituency', constituency);
+        setDetail('part_serial', partSerial);
+      } else if (variant === 'demat') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number || undefined;
+        setDetail('depository', depository);
+        setDetail('client_code', clientCode);
+        setDetail('settlement_bank', settlementBank);
+      } else if (variant === 'rc') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number || undefined;
+        saved.expiryDate = expiry || undefined;
+        setDetail('chassis_number', chassis);
+        setDetail('fuel_type', fuel);
       } else if (variant === 'bank_account') {
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number || undefined;
@@ -463,7 +542,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.expiryDate = expiry || undefined;
       }
 
-      if (variant === 'bank_account' || variant === 'insurance') {
+      if (variant === 'bank_account' || variant === 'insurance' || variant === 'demat') {
         // Nominee is typed (or picked) as a name: naming one marks it registered; clearing it removes a stale "registered".
         const name = nomineeName.trim();
         saved.nomineeName = name || undefined;
@@ -609,6 +688,29 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   Detected: {scan.value} · Tap to use
                 </button>
               )}
+              {scanText !== null && (
+                <details className="rounded-lg border border-zinc-800 bg-zinc-950/60">
+                  <summary className="flex min-h-11 cursor-pointer select-none items-center px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400 touch-manipulation">
+                    View Scanned Text
+                  </summary>
+                  <div className="flex flex-col gap-2 p-3 pt-1">
+                    <textarea
+                      readOnly
+                      rows={6}
+                      value={scanText.trim() || '(no text recognised)'}
+                      aria-label="Scanned text"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard?.writeText(scanText).catch(() => undefined)}
+                      className="flex h-10 w-fit items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 text-xs font-semibold text-zinc-200 touch-manipulation"
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy text
+                    </button>
+                  </div>
+                </details>
+              )}
             </div>
           )}
 
@@ -715,6 +817,119 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                       </Field>
                     </div>
                     {passportWarning && <p className={`font-mono text-[11px] ${passportWarning.tone}`}>{passportWarning.text}</p>}
+                  </>
+                );
+              case 'voter_id':
+                return (
+                  <>
+                    <Field id="rd-number" text="EPIC Number">
+                      <input
+                        id="rd-number"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={10}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('voter_id', e.target.value))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                        placeholder="ABC1234567"
+                      />
+                    </Field>
+                    <Field id="rd-elector" text="Elector's Name (as printed on card)">
+                      <input id="rd-elector" value={electorName} onChange={(e) => setElectorName(e.target.value)} className={input} />
+                    </Field>
+                    <Field id="rd-constituency" text="Assembly Constituency">
+                      <input id="rd-constituency" value={constituency} onChange={(e) => setConstituency(e.target.value)} className={input} placeholder="174 - Mahadevapura" />
+                    </Field>
+                    <Field id="rd-part-serial" text="Part & Serial Number">
+                      <input id="rd-part-serial" value={partSerial} onChange={(e) => setPartSerial(e.target.value)} className={input} placeholder="Part 42 / Sl. 318" />
+                    </Field>
+                  </>
+                );
+              case 'demat':
+                return (
+                  <>
+                    <Field id="rd-broker" text="Broker / Platform">
+                      <input id="rd-broker" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} placeholder="e.g. Kotak Neo, Zerodha" />
+                    </Field>
+                    <Field id="rd-depository" text="Depository">
+                      <select id="rd-depository" value={depository} onChange={(e) => setDepository(e.target.value)} className={input}>
+                        <option value="" className="bg-zinc-900">
+                          —
+                        </option>
+                        {DEPOSITORIES.map((d) => (
+                          <option key={d} value={d} className="bg-zinc-900">
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field id="rd-number" text="BO ID / Demat Number (16 characters)">
+                      <input
+                        id="rd-number"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={16}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('demat', e.target.value))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                        placeholder="1208160012345678"
+                      />
+                    </Field>
+                    <Field id="rd-client-code" text="Trading Client Code">
+                      <input id="rd-client-code" value={clientCode} onChange={(e) => setClientCode(e.target.value)} className={`${input} font-mono`} />
+                    </Field>
+                    <Field id="rd-settlement-bank" text="Linked Settlement Bank">
+                      <input id="rd-settlement-bank" value={settlementBank} onChange={(e) => setSettlementBank(e.target.value)} className={input} placeholder="e.g. HDFC Bank" />
+                    </Field>
+                    {nomineeField}
+                  </>
+                );
+              case 'rc':
+                return (
+                  <>
+                    <Field id="rd-number" text="Registration Number">
+                      <input
+                        id="rd-number"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={11}
+                        value={number}
+                        onChange={(e) => setNumber(formatNumber('rc', e.target.value))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                        placeholder="KA01AB1234"
+                      />
+                    </Field>
+                    <Field id="rd-chassis" text="Chassis Number (VIN)">
+                      <input
+                        id="rd-chassis"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={17}
+                        value={chassis}
+                        onChange={(e) => setChassis(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                        className={`${input} font-mono uppercase tracking-wider`}
+                      />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-fuel" text="Fuel Type">
+                        <select id="rd-fuel" value={fuel} onChange={(e) => setFuel(e.target.value)} className={input}>
+                          <option value="" className="bg-zinc-900">
+                            —
+                          </option>
+                          {FUEL_TYPES.map((f) => (
+                            <option key={f} value={f} className="bg-zinc-900">
+                              {f}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field id="rd-expiry" text="Valid Upto">
+                        <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <Field id="rd-institution" text="RTO / Issuer">
+                      <input id="rd-institution" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} />
+                    </Field>
                   </>
                 );
               case 'bank_account': {
@@ -1073,6 +1288,9 @@ const PRIMARY_LABEL: Record<Variant, string> = {
   aadhaar: 'Aadhaar Number',
   pan: 'PAN Number',
   passport: 'Passport Number',
+  voter_id: 'EPIC Number',
+  demat: 'BO ID / Demat Number',
+  rc: 'Registration Number',
   bank_account: 'Account Number',
   insurance: 'Policy Number',
   generic: 'Number',
@@ -1087,7 +1305,7 @@ interface DetailRow {
 }
 
 /** The secondary label / value pairs for a record, only for fields it actually has. */
-function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string): DetailRow[] {
+function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string, masked: boolean): DetailRow[] {
   const d = textDetails(record.details);
   const rows: DetailRow[] = [];
   const add = (rowLabel: string, value: string | undefined, badge = false) => {
@@ -1111,6 +1329,24 @@ function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string
       add('Date of Issue', d.issueDate);
       add('Date of Expiry', record.expiryDate, true);
       break;
+    case 'voter_id':
+      add("Elector's Name", d.elector_name);
+      add('Assembly Constituency', d.constituency);
+      add('Part & Serial Number', d.part_serial);
+      break;
+    case 'demat':
+      add('Broker / Platform', record.institutionOrIssuer);
+      add('Depository', d.depository);
+      add('Trading Client Code', d.client_code);
+      add('Linked Settlement Bank', d.settlement_bank);
+      add('Registered Nominee', nominee);
+      break;
+    case 'rc':
+      add('Chassis Number (VIN)', d.chassis_number);
+      add('Fuel Type', d.fuel_type);
+      add('Valid Upto', record.expiryDate, true);
+      add('RTO / Issuer', record.institutionOrIssuer);
+      break;
     case 'bank_account':
       add('Bank', record.institutionOrIssuer);
       add('IFSC Code', d.ifsc);
@@ -1119,7 +1355,7 @@ function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string
     case 'insurance':
       if (life) {
         // The sum assured is the headline metric card above; premium, term and nominee follow it.
-        add('Annual Premium', d.annual_premium ? `${formatIndianCompact(Number(d.annual_premium)) ?? `₹${d.annual_premium}`} / year` : '');
+        add('Annual Premium', masked && d.annual_premium ? MASK : d.annual_premium ? `${formatIndianCompact(Number(d.annual_premium)) ?? `₹${d.annual_premium}`} / year` : '');
         add('Policy Term / Cover Till', d.policy_term);
         add('Nominee', nominee);
         add('Insurer', record.institutionOrIssuer);
@@ -1207,7 +1443,8 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
 
   const number = record.accountOrPolicyNumber ?? '';
   const display = formatNumber(variant, number);
-  const rows = detailRows(record, variant, ownerName);
+  const masked = usePrivacyMask();
+  const rows = detailRows(record, variant, ownerName, masked);
   const health = isHealthPolicy(variant, record.category);
   const textExtras = textDetails(record.details);
   const sumInsuredValue = health ? Number(textExtras.sum_insured) || 0 : 0;
@@ -1240,7 +1477,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
           <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">{PRIMARY_LABEL[variant]}</span>
           <div className="mt-1 flex items-center justify-between gap-3">
             {number ? (
-              <span className="min-w-0 break-all font-mono text-2xl font-bold tracking-wider text-zinc-100">{display}</span>
+              <span className="min-w-0 break-all font-mono text-2xl font-bold uppercase tracking-wider text-zinc-100">{display}</span>
             ) : (
               <span className="font-mono text-sm text-zinc-500">[ NO NUMBER ON FILE ]</span>
             )}
@@ -1297,9 +1534,9 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
           <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Insured</span>
           <p className="mt-0.5 text-2xl font-black text-emerald-400">
-            {formatIndianCompact(sumInsuredValue)} {isIndividualPlan ? 'Cover' : 'Floater Cover'}
+            {masked ? MASK : `${formatIndianCompact(sumInsuredValue)} ${isIndividualPlan ? 'Cover' : 'Floater Cover'}`}
           </p>
-          <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumInsuredValue)}</p>
+          {!masked && <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumInsuredValue)}</p>}
         </div>
       )}
       {viewer && (
@@ -1390,8 +1627,8 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         {sumAssuredValue > 0 && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500/80">Sum Assured</span>
-            <p className="mt-0.5 text-2xl font-black text-emerald-400">{formatIndianCompact(sumAssuredValue)} Cover</p>
-            <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumAssuredValue)}</p>
+            <p className="mt-0.5 text-2xl font-black text-emerald-400">{masked ? MASK : `${formatIndianCompact(sumAssuredValue)} Cover`}</p>
+            {!masked && <p className="font-mono text-xs text-zinc-400">₹{groupIndian(sumAssuredValue)}</p>}
           </div>
         )}
 
