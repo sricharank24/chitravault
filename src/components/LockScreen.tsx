@@ -86,11 +86,11 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
     <a
       key={`${label}-${phone}`}
       href={toTelHref(phone)}
-      className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-3 py-3 font-mono text-xs uppercase tracking-wider text-amber-400"
+      className="flex items-start gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-3 py-3 font-mono text-xs uppercase tracking-wider text-amber-400"
     >
-      <Phone className="h-3.5 w-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="text-zinc-400">{phone}</span>
+      <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      <span className="shrink-0 whitespace-nowrap text-zinc-400">{phone}</span>
     </a>
   )
   const heading = 'mb-2 font-mono text-[10px] uppercase tracking-widest text-red-400'
@@ -126,7 +126,7 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
               <div key={v.memberId} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-100">{v.name}</p>
+                    <p className="break-words text-sm font-semibold text-zinc-100">{v.name}</p>
                     <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">{v.relationship}</p>
                   </div>
                   <span className="shrink-0 rounded bg-red-950/60 px-2 py-1 font-mono text-base font-bold text-red-400">{v.bloodGroup ?? '—'}</span>
@@ -138,7 +138,7 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
               <div key={`legacy-${member.id}`} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-100">{member.title}</p>
+                    <p className="break-words text-sm font-semibold text-zinc-100">{member.title}</p>
                     <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">{member.details?.relationship || '—'}</p>
                   </div>
                   <span className="shrink-0 rounded bg-red-950/60 px-2 py-1 font-mono text-base font-bold text-red-400">
@@ -165,8 +165,8 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
         {emergency.health ? (
           <div className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
             <p className="text-sm font-semibold text-zinc-100">{emergency.health.insurer}</p>
-            <p className="font-mono text-sm text-zinc-300">Policy: {emergency.health.policyNumber || '—'}</p>
-            {emergency.health.tpaDesk && <p className="font-mono text-xs text-zinc-400">TPA desk: {emergency.health.tpaDesk}</p>}
+            <p className="break-words font-mono text-sm text-zinc-300">Policy: {emergency.health.policyNumber || '—'}</p>
+            {emergency.health.tpaDesk && <p className="break-words font-mono text-xs text-zinc-400">TPA desk: {emergency.health.tpaDesk}</p>}
             {emergency.health.helplines.length > 0 ? (
               emergency.health.helplines.map((n) => call(n, '24x7 Cashless Helpline'))
             ) : (
@@ -180,7 +180,7 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
             {policies.map((policy) => (
               <div key={policy.id} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
                 <p className="text-sm font-semibold text-zinc-100">{policy.title}</p>
-                <p className="font-mono text-sm text-zinc-300">Policy: {policy.documentNumber || '—'}</p>
+                <p className="break-words font-mono text-sm text-zinc-300">Policy: {policy.documentNumber || '—'}</p>
                 {policy.emergencyPhone && call(policy.emergencyPhone, 'TPA Helpline')}
               </div>
             ))}
@@ -197,12 +197,12 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
             {emergency.rsa.map((card) => (
               <div key={card.recordId} className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-900/60 p-3">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 truncate text-sm font-semibold text-zinc-100">{card.vehicleName}</p>
+                  <p className="min-w-0 break-words text-sm font-semibold text-zinc-100">{card.vehicleName}</p>
                   {card.vehicleReg && (
                     <span className="shrink-0 rounded bg-zinc-950 px-2 py-1 font-mono text-sm font-bold tracking-wider text-zinc-100">{card.vehicleReg}</span>
                   )}
                 </div>
-                <p className="font-mono text-xs text-zinc-400">
+                <p className="break-words font-mono text-xs text-zinc-400">
                   {card.insurer} · Policy: {card.policyNumber || '—'}
                 </p>
                 {card.helplines.length > 0 ? (

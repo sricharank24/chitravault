@@ -48,7 +48,7 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
         className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left touch-manipulation"
       >
         <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${open ? '' : '-rotate-90'}`} />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs font-bold uppercase tracking-wider text-zinc-200">{title}</span>
+        <span className="min-w-0 flex-1 break-words font-mono text-xs font-bold uppercase tracking-wider text-zinc-200">{title}</span>
         {worst && (
           <span
             className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
@@ -78,8 +78,8 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
             >
               <span className="flex items-start justify-between gap-2">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-zinc-100">{record.title}</span>
-                  <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                  <span className="block break-words text-sm font-semibold text-zinc-100">{record.title}</span>
+                  <span className="block break-words font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                     {subTypeLabel(record)}
                     {record.institutionOrIssuer ? ` · ${record.institutionOrIssuer}` : ''}
                   </span>

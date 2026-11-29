@@ -130,7 +130,7 @@ export const App: React.FC = () => {
       >
         <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
 
-        <main className="flex-1 px-4 py-5 space-y-6 print:p-0">
+        <main className="flex-1 px-4 pb-5 pt-6 space-y-6 print:p-0">
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}
 
           {!showSettings && activeTab === 'vault' && (!legacyOpen || !legacyAllowed) && <HouseholdView />}

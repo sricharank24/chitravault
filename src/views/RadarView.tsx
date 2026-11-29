@@ -3,7 +3,7 @@ import { MASK, usePrivacyMask } from '../utils/privacyMode'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronDown, Pencil, Radar, Sparkles, Trash2 } from 'lucide-react'
+import { ChevronDown, Radar, Sparkles, Trash2 } from 'lucide-react'
 import { db, type Cadence, type VaultDocument } from '../db'
 import { ActionButton } from '../components/ui/ActionButton'
 import { getDaysUntil, getExpiryStatus } from '../components/documents/expiryStatus'
@@ -83,7 +83,7 @@ function sectionNet(items: RadarRowItem[]): number | null {
   return hasMoney ? net : null
 }
 
-function NetBadge({ net, label = 'NET:', suffix = '' }: { net: number; label?: string; suffix?: string }) {
+function NetBadge({ net, label = 'Net:', suffix = '' }: { net: number; label?: string; suffix?: string }) {
   const masked = usePrivacyMask()
   const tone =
     net > 0
@@ -122,9 +122,10 @@ function formatCompactDate(dateStr: string): string {
   return `${MONTH_ABBR[month - 1]} ${day}`
 }
 
-/** e.g. "Oct 15 (5d)" / "Oct 2 (-3d)" — compact enough for a 1-line row. */
+/** e.g. "Oct 15 · in 5d" / "Oct 2 · 3d overdue" / "Oct 10 · today": the status half of a row's metadata line. */
 function formatCompactDue(dateStr: string, days: number): string {
-  return `${formatCompactDate(dateStr)} (${days}d)`
+  const relative = days === 0 ? 'today' : days > 0 ? `in ${days}d` : `${-days}d overdue`
+  return `${formatCompactDate(dateStr)} · ${relative}`
 }
 
 /** The date used to decide WHEN a document starts appearing in the radar — not what's shown on the row. */
@@ -208,11 +209,6 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
     event.stopPropagation()
     await db.cadences.delete(cadence.id)
     onStopEdit()
-  }
-
-  const handleEditPencil = (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    onStartEdit()
   }
 
   const handleSaveEdit = async () => {
@@ -308,48 +304,37 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
     <div ref={rowRef} className="relative overflow-hidden">
       <div
         onClick={onStartEdit}
-        className={`flex cursor-pointer items-start justify-between gap-2 px-3 py-2 text-left ${
-          isGlitching ? 'animate-row-glitch' : ''
-        }`}
+        className={`cursor-pointer space-y-1.5 px-4 py-3.5 text-left ${isGlitching ? 'animate-row-glitch' : ''}`}
       >
-        <p className={`min-w-0 flex-1 line-clamp-2 text-left text-sm ${isCompleted ? 'text-zinc-500 line-through' : 'text-gray-100'}`}>
-          {cadence.title}
-        </p>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {cadence.amount != null && (
-            <SignedAmount amount={cadence.amount} flow={cadence.flowType ?? 'outgo'} dimmed={isCompleted} />
-          )}
-
-          <span className={`text-[11px] ${dueColorClass}`}>
-            {isCompleted
-              ? cadence.frequencyMonths > 0
-                ? `Next: ${formatCompactDate(cadence.nextDueDate)}`
-                : 'Done'
-              : formatCompactDue(cadence.nextDueDate, days)}
-          </span>
-
-          <button
-            type="button"
-            onClick={handleEditPencil}
-            aria-label="Edit task"
-            className="shrink-0 text-zinc-500 hover:text-accent-cyan-bright"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-
-          {isCompleted && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              aria-label="Delete task"
-              className="shrink-0 text-zinc-500 hover:text-accent-crimson"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
-
+        {/* Line 1: the full title (it wraps, never truncates) and the completion circle. Tapping the row edits it. */}
+        <div className="flex items-start justify-between gap-3">
+          <p className={`min-w-0 flex-1 break-words text-left text-[15px] font-medium leading-snug ${isCompleted ? 'text-zinc-500 line-through' : 'text-white'}`}>
+            {cadence.title}
+          </p>
           <RowShatterButton isChecked={isCompleted} disabled={isBusy} onClick={handleToggle} />
+        </div>
+
+        {/* Line 2: amount on the left, date and status on the right. */}
+        <div className="flex items-center justify-between gap-3">
+          {cadence.amount != null ? (
+            <SignedAmount amount={cadence.amount} flow={cadence.flowType ?? 'outgo'} dimmed={isCompleted} />
+          ) : (
+            <span />
+          )}
+          <span className="flex items-center gap-3">
+            <span className={`text-xs ${dueColorClass}`}>
+              {isCompleted
+                ? cadence.frequencyMonths > 0
+                  ? `Next: ${formatCompactDate(cadence.nextDueDate)}`
+                  : 'Done'
+                : formatCompactDue(cadence.nextDueDate, days)}
+            </span>
+            {isCompleted && (
+              <button type="button" onClick={handleDelete} aria-label="Delete task" className="shrink-0 text-zinc-500 hover:text-accent-crimson">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </span>
         </div>
       </div>
 
@@ -416,27 +401,20 @@ function DocumentRadarRow({ doc, isAcknowledged, anchorDay, onOpen, onResolveFx 
     <div ref={rowRef} className="relative overflow-hidden">
       <div
         onClick={() => !isAcknowledged && onOpen?.(doc)}
-        className={`flex items-start justify-between gap-2 px-3 py-2 text-left ${
-          isAcknowledged ? '' : 'cursor-pointer'
-        } ${isGlitching ? 'animate-row-glitch' : ''}`}
+        className={`space-y-1.5 px-4 py-3.5 text-left ${isAcknowledged ? '' : 'cursor-pointer'} ${isGlitching ? 'animate-row-glitch' : ''}`}
       >
-        <div className="min-w-0 flex-1 text-left">
-          <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-accent-cyan-bright">
-            [DOC: {doc.category.toUpperCase()}]
-          </span>
-          <p className={`line-clamp-2 text-sm ${isAcknowledged ? 'text-zinc-500 line-through' : 'text-gray-100'}`}>
+        <div className="flex items-start justify-between gap-3">
+          <p className={`min-w-0 flex-1 break-words text-[15px] font-medium leading-snug ${isAcknowledged ? 'text-zinc-500 line-through' : 'text-white'}`}>
             {doc.title}
           </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {cashflow ? (
-            <SignedAmount amount={cashflow.amount} flow={cashflow.flow} dimmed={isAcknowledged} />
-          ) : (
-            <span className={`font-mono text-xs font-bold ${isAcknowledged ? 'text-zinc-600' : 'text-gray-500'}`}>—</span>
-          )}
-          <span className={`text-[11px] ${dueColorClass}`}>{formatCompactDue(displayDate, days)}</span>
           <RowShatterButton isChecked={isAcknowledged} disabled={isBusy} onClick={handleAcknowledge} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-accent-cyan-bright">{doc.category}</span>
+            {cashflow && <SignedAmount amount={cashflow.amount} flow={cashflow.flow} dimmed={isAcknowledged} />}
+          </span>
+          <span className={`shrink-0 text-xs ${dueColorClass}`}>{formatCompactDue(displayDate, days)}</span>
         </div>
       </div>
 
@@ -474,26 +452,28 @@ function HouseholdRadarRow({ entry, onOpen }: HouseholdRadarRowProps) {
     <button
       type="button"
       onClick={() => onOpen(entry.recordId)}
-      className="flex w-full items-start justify-between gap-2 px-3 py-2 text-left active:bg-zinc-900 touch-manipulation"
+      className="block w-full space-y-1.5 px-4 py-3.5 text-left active:bg-zinc-900 touch-manipulation"
     >
-      <div className="min-w-0 flex-1 text-left">
-        <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-accent-cyan-bright">
-          [HOUSEHOLD: {CATEGORY_TAGS[entry.category] ?? entry.category.toUpperCase()}]
-        </span>
-        <p className="line-clamp-2 text-sm text-gray-100">{entry.title}</p>
-        {entry.badge && (
-          <span
-            className={`mt-1 inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${
-              entry.badge === 'urgent'
-                ? 'border-rose-500/50 bg-rose-950/40 text-rose-400'
-                : 'border-amber-500/50 bg-amber-950/40 text-amber-400'
-            }`}
-          >
-            {entry.badge === 'urgent' ? 'Urgent' : 'Renewal due'}
+      <p className="break-words text-[15px] font-medium leading-snug text-white">{entry.title}</p>
+      <span className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-accent-cyan-bright">
+            {CATEGORY_TAGS[entry.category] ?? entry.category}
           </span>
-        )}
-      </div>
-      <span className={`shrink-0 text-[11px] ${dueColorClass}`}>{formatCompactDue(entry.expiryDate, days)}</span>
+          {entry.badge && (
+            <span
+              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${
+                entry.badge === 'urgent'
+                  ? 'border-rose-500/50 bg-rose-950/40 text-rose-400'
+                  : 'border-amber-500/50 bg-amber-950/40 text-amber-400'
+              }`}
+            >
+              {entry.badge === 'urgent' ? 'Urgent' : 'Renewal due'}
+            </span>
+          )}
+        </span>
+        <span className={`shrink-0 text-xs ${dueColorClass}`}>{formatCompactDue(entry.expiryDate, days)}</span>
+      </span>
     </button>
   )
 }
@@ -663,16 +643,16 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   return (
     <div className="flex w-full max-w-md flex-col gap-6 overflow-x-hidden text-left">
       <div className="text-left">
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-gray-100">
+        <h1 className="flex scroll-mt-32 items-center gap-2 text-xl font-semibold text-gray-100">
           <Radar className="h-5 w-5 text-accent-cyan-bright" />
           Household Radar
         </h1>
         <p className="mt-0.5 text-left text-xs text-gray-400">
           Active dues and recurring household operations — fully offline.
         </p>
-        <div className="mt-2 flex w-full items-center justify-between gap-2 overflow-hidden whitespace-nowrap">
-          <span className="min-w-0 truncate rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono text-[11px] text-cyan-400">
-            [ CYCLE: {formatCycleRange(getCurrentCycleWindow(anchorDay)).replace(' – ', ' - ')} ]
+        <div className="mt-2 flex w-full items-center justify-between gap-2 whitespace-nowrap">
+          <span className="shrink-0 rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono text-[11px] text-cyan-400">
+            {formatCycleRange(getCurrentCycleWindow(anchorDay))}
           </span>
           <label className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] text-zinc-500">
             STARTS
@@ -720,10 +700,10 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
           const net = sectionNet(items)
           return (
             <div key={section.id} className="flex flex-col gap-2 text-left">
-              <div className="flex w-full items-center justify-between gap-2 overflow-hidden whitespace-nowrap">
-                <span className="min-w-0 truncate text-sm font-semibold text-zinc-200">{section.label}</span>
+              <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="text-sm font-semibold text-zinc-200">{section.label}</span>
                 {net !== null &&
-                  (section.id === 'THIS_CYCLE' ? <NetBadge net={net} /> : <NetBadge net={net} label="[ NEXT CYCLE NET:" suffix=" ]" />)}
+                  (section.id === 'THIS_CYCLE' ? <NetBadge net={net} /> : <NetBadge net={net} label="Next cycle net:" />)}
               </div>
               <div className="clip-chamfer-sm divide-y divide-vault border border-vault bg-vault-card">
                 {items.map(renderActiveRow)}
@@ -738,10 +718,10 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
               type="button"
               onClick={() => setIsDormantExpanded((v) => !v)}
               aria-expanded={isDormantExpanded}
-              className="flex w-full items-center gap-1.5 overflow-hidden whitespace-nowrap text-left font-mono text-[11px] font-semibold tracking-wider text-zinc-500 hover:text-zinc-300"
+              className="flex w-full items-center gap-1.5 text-left font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
             >
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isDormantExpanded ? '' : '-rotate-90'}`} />
-              <span className="truncate">[ // DORMANT HORIZONS ({dormantItems.length}) ]</span>
+              <span>Dormant horizons ({dormantItems.length})</span>
             </button>
             {isDormantExpanded && (
               <div className="clip-chamfer-sm divide-y divide-vault border border-vault bg-vault-card opacity-80">

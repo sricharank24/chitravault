@@ -40,8 +40,8 @@ export const AssetStrip: React.FC<AssetStripProps> = ({ assets, reports, selecte
         >
           <AssetIcon asset={asset} className={`h-4 w-4 shrink-0 ${selected ? 'text-amber-400' : 'text-zinc-400'}`} />
           <span className="min-w-0">
-            <span className="block max-w-28 truncate text-xs font-semibold text-zinc-100">{asset.name}</span>
-            <span className="block max-w-28 truncate font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+            <span className="block whitespace-nowrap text-xs font-semibold text-zinc-100">{asset.name}</span>
+            <span className="block whitespace-nowrap font-mono text-[9px] uppercase tracking-wider text-zinc-500">
               {asset.identifier || (asset.type === 'vehicle' ? 'Vehicle' : 'Property')}
             </span>
           </span>

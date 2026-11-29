@@ -35,7 +35,7 @@ function CopyField({ fieldKey, value, copiedField, onCopy }: CopyFieldProps) {
       onClick={() => onCopy(fieldKey, value)}
       className="flex w-full items-center justify-between gap-2 border border-vault bg-[#0D0F14] px-3 py-2 text-left"
     >
-      <span className="min-w-0 flex-1 truncate font-mono text-sm font-bold text-gray-100">{value}</span>
+      <span className="min-w-0 flex-1 break-all font-mono text-sm font-bold text-gray-100">{value}</span>
       {isCopied ? (
         <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-mint">
           <Check className="h-3.5 w-3.5" /> COPIED
@@ -329,7 +329,7 @@ export function ContinuityView() {
 
             {passphraseMode === 'generated' && generatedMnemonic && (
               <div className="flex items-center justify-between gap-2 border border-accent-mint/40 bg-accent-mint/10 px-3 py-2">
-                <span className="min-w-0 flex-1 truncate font-mono text-sm font-bold text-accent-mint">
+                <span className="min-w-0 flex-1 break-words font-mono text-sm font-bold text-accent-mint">
                   {generatedMnemonic}
                 </span>
                 <button

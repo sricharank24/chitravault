@@ -43,7 +43,7 @@ export const MemberAvatarStrip: React.FC<MemberAvatarStripProps> = ({ members, r
         >
           <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-cyan-400' : 'text-zinc-400'}`} />
           <span className="min-w-0">
-            <span className="block max-w-28 truncate text-xs font-semibold text-zinc-100">{member.name}</span>
+            <span className="block whitespace-nowrap text-xs font-semibold text-zinc-100">{member.name}</span>
             <span className="block font-mono text-[9px] uppercase tracking-wider text-zinc-500">{ROLE_LABELS[member.role]}</span>
           </span>
           {showScore && <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${tone.badge}`}>{score}%</span>}

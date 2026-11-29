@@ -152,7 +152,7 @@ export function HouseholdView() {
           <section className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="truncate text-lg font-bold text-zinc-100">{activeMember?.name ?? selectedAsset?.name}</h2>
+                <h2 className="break-words text-lg font-bold text-zinc-100">{activeMember?.name ?? selectedAsset?.name}</h2>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                   {activeMember ? ROLE_LABELS[activeMember.role] : selectedAsset?.type}
                   {selectedAsset?.identifier ? ` · ${selectedAsset.identifier}` : ''}

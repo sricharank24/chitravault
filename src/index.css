@@ -241,6 +241,11 @@ body {
   color: #f3f4f6;
 }
 
+/* Anything scrolled or focused into view stops below the sticky header (two rows, three with the vault switcher). */
+html {
+  scroll-padding-top: 8rem;
+}
+
 /* The "[ DE-ESCALATED // RESOLVED ]" stamp slamming onto a Radar row. */
 @keyframes stamp-slam {
   0% { opacity: 0; transform: scale(1.9) rotate(-6deg); }
