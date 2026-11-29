@@ -1,6 +1,7 @@
 import React from 'react';
 import { Users, Clock, HeartPulse } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { useLensAccess } from '../../utils/personaLens';
 
 export type TabType = 'vault' | 'schedule' | 'emergency';
 
@@ -10,11 +11,14 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
-  const tabs: { id: TabType; label: string; icon: React.ReactNode; isDanger?: boolean }[] = [
+  const { lens } = useLensAccess();
+  const allTabs: { id: TabType; label: string; icon: React.ReactNode; isDanger?: boolean }[] = [
     { id: 'vault', label: 'Household', icon: <Users className="w-5 h-5" /> },
     { id: 'schedule', label: 'Schedule', icon: <Clock className="w-5 h-5" /> },
     { id: 'emergency', label: 'Emergency', icon: <HeartPulse className="w-5 h-5" />, isDanger: true },
   ];
+  // The Trusted viewer has no Schedule: cadences carry no sharing flags, so there is nothing of theirs to show there.
+  const tabs = lens === 'trusted' ? allTabs.filter((tab) => tab.id !== 'schedule') : allTabs;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 bg-vault-card/90 border-t border-vault backdrop-blur-md pb-safe print:hidden">

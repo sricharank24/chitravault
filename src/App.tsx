@@ -47,6 +47,8 @@ export const App: React.FC = () => {
   const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
   const [activeTab, setActiveTab] = useState<TabType>('vault');
   const [showSettings, setShowSettings] = useState(false);
+  // Trusted has no Schedule tab; if the lens switches while it is open, land on Household (Vault).
+  if (lens === 'trusted' && activeTab === 'schedule') setActiveTab('vault');
   /** The Household tab shows the household model; this opens the older flat document vault instead. */
   const [legacyOpen, setLegacyOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'dashboard' | 'all-docs'>('dashboard');
