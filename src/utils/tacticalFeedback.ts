@@ -34,45 +34,7 @@ export function triggerHapticPulse(pattern: number | number[]) {
   }
 }
 
-/** Crisp military double-pulse. */
+/** Short double-pulse. */
 export function triggerTacticalHaptic() {
   triggerHapticPulse([25, 40, 25])
-}
-
-/**
- * Zero-dependency Web Audio "bolt slammed home" cue, tuned for phone
- * micro-speakers (no sub-300Hz content they can't reproduce): a 15ms metallic
- * latch click (sine 1800→800Hz) followed by a 70ms mechanical bolt strike
- * (triangle 420→320Hz) that starts 10ms in.
- */
-export function playTacticalChirp() {
-  if (!isAudioFeedbackEnabled()) return
-  try {
-    const AudioContextCtor =
-      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioContextCtor) return
-    const ctx = new AudioContextCtor()
-    const now = ctx.currentTime
-
-    const tone = (type: OscillatorType, from: number, to: number, start: number, duration: number, peak: number, stopAfter: number) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = type
-      osc.frequency.setValueAtTime(from, start)
-      osc.frequency.exponentialRampToValueAtTime(to, start + duration)
-      gain.gain.setValueAtTime(peak, start)
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(start)
-      osc.stop(start + stopAfter)
-    }
-
-    tone('sine', 1800, 800, now, 0.015, 0.25, 0.02) // metallic latch click
-    tone('triangle', 420, 320, now + 0.01, 0.07, 0.3, 0.08) // bolt strike
-
-    setTimeout(() => ctx.close().catch(() => {}), 150)
-  } catch {
-    // Audio blocked or unsupported — the cue is purely decorative.
-  }
 }

@@ -16,7 +16,7 @@ export const FREQUENCY_OPTIONS: { label: string; months: number }[] = [
 ]
 
 export const cadenceInputClass =
-  'rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-accent-cyan focus:outline-none focus:ring-1 focus:ring-accent-cyan'
+  'rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#E2B866] focus:outline-none'
 
 const inputClass = cadenceInputClass
 
@@ -72,7 +72,7 @@ export function QuickAddCadenceBar() {
       <button
         type="button"
         onClick={() => setIsExpanded(true)}
-        className="clip-chamfer-sm w-full border border-vault bg-vault-card px-3 py-2.5 text-left text-sm text-gray-500 transition hover:border-accent-cyan/40"
+        className="w-full rounded-xl border border-white/10 bg-[#0F131C] px-3.5 py-3 text-left text-sm text-slate-500 transition active:border-[#E2B866]/40 touch-manipulation"
       >
         + Add a reminder or task...
       </button>
@@ -80,7 +80,7 @@ export function QuickAddCadenceBar() {
   }
 
   return (
-    <div className="clip-chamfer-sm flex flex-col gap-2 border border-accent-cyan/40 bg-vault-card p-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-[#E2B866]/30 bg-[#0F131C] p-3">
       <div className="flex items-center gap-2">
         <input
           autoFocus
@@ -111,7 +111,7 @@ export function QuickAddCadenceBar() {
             onClick={() => setFrequencyMonths(option.months)}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               frequencyMonths === option.months
-                ? 'border-accent-cyan bg-accent-cyan/10 text-accent-cyan-bright'
+                ? 'border-[#E2B866] bg-[#E2B866]/15 text-[#F2D28B]'
                 : 'border-vault text-gray-400 hover:text-gray-200'
             }`}
           >
@@ -137,7 +137,7 @@ export function QuickAddCadenceBar() {
           size="sm"
           disabled={isSaving || !title.trim()}
           onClick={handleAdd}
-          className="flex-1 clip-chamfer rounded-none"
+          className="flex-1 rounded-lg"
         >
           Add
         </ActionButton>

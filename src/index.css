@@ -319,3 +319,12 @@ body {
   backdrop-filter: blur(20px);
   border-top: 1px solid rgba(255, 255, 255, 0.13);
 }
+
+/* Schedule cards. */
+.sched-card {
+  background: linear-gradient(180deg, #141822 0%, #0d1017 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.15);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+}

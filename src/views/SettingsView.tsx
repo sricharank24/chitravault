@@ -8,10 +8,7 @@ import { resetAllHints } from '../components/common/FeatureHintBanner'
 import { replayWelcomeTour } from '../utils/welcomeTour'
 import { BackupPanel } from '../components/settings/BackupPanel'
 import {
-  isAudioFeedbackEnabled,
   isHapticFeedbackEnabled,
-  playTacticalChirp,
-  setAudioFeedbackEnabled,
   setHapticFeedbackEnabled,
   triggerTacticalHaptic,
 } from '../utils/tacticalFeedback'
@@ -112,16 +109,9 @@ function HowKoshWorks() {
 }
 
 export function SettingsView({ onBack }: SettingsViewProps) {
-  const [audio, setAudio] = useState(isAudioFeedbackEnabled)
   const [haptic, setHaptic] = useState(isHapticFeedbackEnabled)
   const { canWrite, canExport } = useLensAccess()
   const hapticSupported = typeof navigator !== 'undefined' && 'vibrate' in navigator
-
-  const toggleAudio = (next: boolean) => {
-    setAudioFeedbackEnabled(next)
-    setAudio(next)
-    if (next) playTacticalChirp() // audible confirmation, and it counts as the user gesture audio needs
-  }
 
   const toggleHaptic = (next: boolean) => {
     setHapticFeedbackEnabled(next)
@@ -136,12 +126,6 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Preferences</h2>
-        <SwitchRow
-          label="AUDIBLE FEEDBACK (CHIRP)"
-          hint="Latch-and-bolt sound when a task is neutralized. Off by default."
-          checked={audio}
-          onChange={toggleAudio}
-        />
         <SwitchRow
           label="HAPTIC VIBRATION"
           hint={hapticSupported ? 'Pulse when a task is neutralized.' : 'Not supported by this browser or device.'}
@@ -166,7 +150,6 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         <BackupPanel
           onRestored={() => {
             // Preferences may have just been rehydrated from the backup.
-            setAudio(isAudioFeedbackEnabled())
             setHaptic(isHapticFeedbackEnabled())
           }}
         />
