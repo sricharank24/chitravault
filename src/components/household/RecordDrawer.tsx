@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookUser, Car, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
+import { BookUser, CalendarPlus, Car, Coins, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
@@ -17,6 +17,8 @@ import { useBackLayer } from '../../utils/backNavigation';
 import { scopedNewId } from '../../utils/spaceIds';
 import { sourceVaultIdOf } from '../../utils/vaultSpace';
 import { isPrivateRecord, isSharedWithTrusted, useLensAccess } from '../../utils/personaLens';
+import { FeatureHintBanner } from '../common/FeatureHintBanner';
+import { downloadIcs } from '../../utils/ics';
 import { categoriesForOwner, CATEGORY_LABELS, ownerKindOfId, SUBTYPES } from './householdConfig';
 
 interface RecordDrawerProps {
@@ -31,7 +33,7 @@ interface RecordDrawerProps {
   onClose: () => void;
 }
 
-type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'bank_account' | 'insurance' | 'generic';
+type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'bank_account' | 'insurance' | 'bullion' | 'generic';
 
 /** Document types whose card photo is read on-device to fill in fields. */
 type ScanKind = 'aadhaar' | 'pan' | 'rc';
@@ -44,6 +46,7 @@ const INSURANCE_SUBTYPES = ['mediclaim', 'term_life', 'employer_life', 'cashless
 function variantOf(subType: string): Variant {
   if (subType === 'aadhaar' || subType === 'pan' || subType === 'passport' || subType === 'voter_id' || subType === 'demat' || subType === 'rc') return subType;
   if (subType === 'savings_account') return 'bank_account';
+  if (subType === 'bullion') return 'bullion';
   return INSURANCE_SUBTYPES.includes(subType) ? 'insurance' : 'generic';
 }
 
@@ -70,15 +73,16 @@ interface VariantStyle {
 }
 
 const STYLES: Record<Variant, VariantStyle> = {
-  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'bg-amber-500 text-zinc-950 hover:bg-amber-400' },
-  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'bg-cyan-400 text-zinc-950 hover:bg-cyan-300' },
-  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'bg-yellow-400 text-zinc-950 hover:bg-yellow-300' },
-  voter_id: { edge: 'border-l-orange-400', icon: 'text-orange-400 bg-orange-500/10', tag: 'text-orange-400', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'bg-orange-400 text-zinc-950 hover:bg-orange-300' },
-  demat: { edge: 'border-l-violet-400', icon: 'text-violet-400 bg-violet-500/10', tag: 'text-violet-400', tagText: 'Demat Account', Icon: TrendingUp, button: 'bg-violet-500 text-white hover:bg-violet-400' },
-  rc: { edge: 'border-l-sky-400', icon: 'text-sky-400 bg-sky-500/10', tag: 'text-sky-400', tagText: 'Vehicle RC', Icon: Car, button: 'bg-sky-400 text-zinc-950 hover:bg-sky-300' },
-  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'bg-blue-500 text-white hover:bg-blue-400' },
-  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' },
-  generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400' },
+  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'btn-gold' },
+  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'btn-gold' },
+  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'btn-gold' },
+  voter_id: { edge: 'border-l-orange-400', icon: 'text-orange-400 bg-orange-500/10', tag: 'text-orange-400', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'btn-gold' },
+  demat: { edge: 'border-l-violet-400', icon: 'text-violet-400 bg-violet-500/10', tag: 'text-violet-400', tagText: 'Demat Account', Icon: TrendingUp, button: 'btn-gold' },
+  rc: { edge: 'border-l-sky-400', icon: 'text-sky-400 bg-sky-500/10', tag: 'text-sky-400', tagText: 'Vehicle RC', Icon: Car, button: 'btn-gold' },
+  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'btn-gold' },
+  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'btn-gold' },
+  bullion: { edge: 'border-l-yellow-500', icon: 'text-yellow-300 bg-yellow-500/10', tag: 'text-yellow-300', tagText: 'Gold & Silver Bullion', Icon: Coins, button: 'btn-gold' },
+  generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'btn-gold' },
 };
 
 const BANKS = [
@@ -107,6 +111,8 @@ function formatNumber(variant: Variant, raw: string): string {
       return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     case 'bank_account':
       return digits(raw, 18);
+    case 'bullion':
+      return raw.toUpperCase().slice(0, 40);
     case 'voter_id':
       return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
     case 'demat':
@@ -172,6 +178,8 @@ function autoTitle(variant: Variant, subType: string, institution: string, owner
       return `${org ? `${org} ` : ''}Demat${suffix}`;
     case 'bank_account':
       return `${org ? `${org} ` : ''}Account${suffix}`;
+    case 'bullion':
+      return `Gold & Silver Bullion${suffix}`;
     case 'insurance':
       return `${org ? `${org} ` : ''}Insurance${suffix}`;
     default:
@@ -319,9 +327,17 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [sumAssured, setSumAssured] = useState(digits(details.sum_assured ?? '', 12));
   const [annualPremium, setAnnualPremium] = useState(digits(details.annual_premium ?? '', 9));
   const [policyTerm, setPolicyTerm] = useState(details.policy_term ?? '');
+  const [metal, setMetal] = useState(details.metal ?? 'Gold');
+  const [metalForm, setMetalForm] = useState(details.form ?? 'Coin');
+  const [netWeight, setNetWeight] = useState(details.net_weight_g ?? '');
+  const [purchaseDate, setPurchaseDate] = useState(details.purchase_date ?? '');
+  const [invoiceAmount, setInvoiceAmount] = useState(digits(details.invoice_amount ?? '', 12));
+  const [storageLocation, setStorageLocation] = useState(details.storage_location ?? '');
   const [isPrivate, setIsPrivate] = useState(record ? isPrivateRecord(record) : false);
   const [shareTrusted, setShareTrusted] = useState(record ? isSharedWithTrusted(record) : false);
-  const { canWrite: canDelete, space } = useLensAccess();
+  const { canWrite, space } = useLensAccess();
+  // Track F2: in a paired vault a Co-Owner may delete only records they created there as device-only Private.
+  const canDelete = canWrite && (space.kind === 'local' || (space.role === 'co_owner' && record !== undefined && isPrivateRecord(record)));
   const [electorName, setElectorName] = useState(details.elector_name ?? '');
   const [constituency, setConstituency] = useState(details.constituency ?? '');
   const [partSerial, setPartSerial] = useState(details.part_serial ?? '');
@@ -536,6 +552,15 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.expiryDate = expiry || undefined;
         setDetail('chassis_number', chassis);
         setDetail('fuel_type', fuel);
+      } else if (variant === 'bullion') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        setDetail('metal', metal);
+        setDetail('form', metalForm);
+        setDetail('net_weight_g', netWeight);
+        setDetail('purchase_date', purchaseDate);
+        setDetail('invoice_amount', invoiceAmount);
+        setDetail('storage_location', storageLocation);
       } else if (variant === 'bank_account') {
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number || undefined;
@@ -688,6 +713,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
             </Field>
           </div>
 
+          <FeatureHintBanner id="private_trusted">Private stays on this device only. Trusted lets your read-only emergency viewer see this record. Co-Owners see everything not Private.</FeatureHintBanner>
           <div className="grid grid-cols-2 gap-2">
             <ToggleSwitch label="Private" checked={isPrivate} onChange={(next) => {
               setIsPrivate(next);
@@ -698,6 +724,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
 
           {scanVariant && (
             <div className="flex flex-col gap-2">
+              <FeatureHintBanner id="attachments">Photos are compressed and kept on this device. They never sync to paired devices.</FeatureHintBanner>
               <AttachmentField
                 attachments={attachments}
                 onAdd={handleAttachmentsAdded}
@@ -924,6 +951,44 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                       <input id="rd-settlement-bank" value={settlementBank} onChange={(e) => setSettlementBank(e.target.value)} className={input} placeholder="e.g. HDFC Bank" />
                     </Field>
                     {nomineeField}
+                  </>
+                );
+              case 'bullion':
+                return (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-metal" text="Metal">
+                        <select id="rd-metal" value={metal} onChange={(e) => setMetal(e.target.value)} className={input}>
+                          {['Gold', 'Silver'].map((m) => <option key={m} value={m} className="bg-zinc-900">{m}</option>)}
+                        </select>
+                      </Field>
+                      <Field id="rd-form" text="Form">
+                        <select id="rd-form" value={metalForm} onChange={(e) => setMetalForm(e.target.value)} className={input}>
+                          {['Coin', 'Bar', 'Jewellery', 'Biscuit', 'Other'].map((m) => <option key={m} value={m} className="bg-zinc-900">{m}</option>)}
+                        </select>
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-weight" text="Net Weight (g)">
+                        <input id="rd-weight" inputMode="decimal" value={netWeight} onChange={(e) => setNetWeight(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))} className={`${input} font-mono`} placeholder="10.000" />
+                      </Field>
+                      <Field id="rd-purchase" text="Purchase Date">
+                        <input id="rd-purchase" type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <Field id="rd-number" text="Purity / HUID / Assay No.">
+                      <input id="rd-number" autoCapitalize="characters" autoComplete="off" value={number} onChange={(e) => setNumber(formatNumber('bullion', e.target.value))} className={`${input} font-mono uppercase`} placeholder="22K · HUID AB12CD" />
+                    </Field>
+                    <Field id="rd-invoice" text="Total Invoice Amount">
+                      <RupeeInput id="rd-invoice" value={invoiceAmount} onChange={(v) => setInvoiceAmount(digits(v, 12))} placeholder="75000" />
+                    </Field>
+                    <Field id="rd-jeweller" text="Jeweller / Mint">
+                      <input id="rd-jeweller" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} placeholder="e.g. Tanishq, MMTC-PAMP" />
+                    </Field>
+                    <Field id="rd-storage" text="Physical Storage Location">
+                      <input id="rd-storage" value={storageLocation} onChange={(e) => setStorageLocation(e.target.value)} className={input} placeholder="e.g. SBI locker no. 214" />
+                    </Field>
+                    <p className="text-[11px] text-zinc-500">Add a photo of the invoice under Notes &amp; document photos below. It is compressed on this device.</p>
                   </>
                 );
               case 'rc':
@@ -1279,6 +1344,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   <AttachmentGallery attachments={legacyAttachments} title={record?.title ?? 'Original document'} />
                 </div>
               )}
+              {!scanVariant && <FeatureHintBanner id="attachments">Photos are compressed and kept on this device. They never sync to paired devices.</FeatureHintBanner>}
               {!scanVariant && (
                 <AttachmentField
                   attachments={attachments}
@@ -1335,6 +1401,7 @@ const PRIMARY_LABEL: Record<Variant, string> = {
   rc: 'Registration Number',
   bank_account: 'Account Number',
   insurance: 'Policy Number',
+  bullion: 'Purity / HUID / Assay No.',
   generic: 'Number',
 };
 
@@ -1388,6 +1455,14 @@ function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string
       add('Fuel Type', d.fuel_type);
       add('Valid Upto', record.expiryDate, true);
       add('RTO / Issuer', record.institutionOrIssuer);
+      break;
+    case 'bullion':
+      add('Metal & Form', [d.metal, d.form].filter(Boolean).join(' · '));
+      add('Net Weight', d.net_weight_g ? `${d.net_weight_g} g` : '');
+      add('Purchase Date', d.purchase_date);
+      add('Total Invoice Amount', d.invoice_amount ? (masked ? MASK : `₹${groupIndian(Number(d.invoice_amount) || 0)}`) : '');
+      add('Jeweller / Mint', record.institutionOrIssuer);
+      add('Storage Location', d.storage_location);
       break;
     case 'bank_account':
       add('Bank', record.institutionOrIssuer);
@@ -1671,6 +1746,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
             {isPrivateRecord(record) ? 'Private' : 'Trusted'}
           </span>
         )}
+        <FeatureHintBanner id="record_detail">Tap Copy to grab the number without typing. Tap Edit to change anything, including who can see it.</FeatureHintBanner>
         {health ? healthTop : (
           <>
             {identifierCard}
@@ -1695,6 +1771,16 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
             </div>
           </div>
         ))}
+
+        {record.expiryDate && (
+          <button
+            type="button"
+            onClick={() => downloadIcs(`${record.title} - renewal`, record.expiryDate as string, `${record.title} expires on ${record.expiryDate}.`)}
+            className="flex h-11 items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 text-sm font-semibold text-zinc-100 touch-manipulation"
+          >
+            <CalendarPlus className="h-4 w-4" /> Add to Calendar
+          </button>
+        )}
 
         <AttachmentCard blobs={blobs} title={record.title} />
       </div>

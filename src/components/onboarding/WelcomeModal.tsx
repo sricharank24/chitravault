@@ -1,99 +1,55 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Lock, Sparkles, ArrowRight } from 'lucide-react';
-import { ActionButton } from '../ui/ActionButton';
-import { markWelcomeSeen } from '../../utils/onboardingState';
+import React, { useState } from 'react'
+import { ArrowRight, HardDrive, Users, Zap } from 'lucide-react'
+import { markWelcomeV2Seen } from '../../utils/welcomeTour'
 
-interface Screen {
-  icon: React.ReactNode;
-  eyebrow: string;
-  title: string;
-  body: string;
-}
-
-const SCREENS: Screen[] = [
+const CARDS = [
   {
-    icon: <ShieldCheck className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />,
-    eyebrow: 'Welcome',
-    title: 'Welcome to KOSH',
-    body: "Your family's private, emergency-ready vault — every document and contact that matters, in one calm place.",
+    icon: <HardDrive className="h-7 w-7 text-cyan-300" />,
+    title: '100% local, encrypted storage',
+    body: 'Your IDs, policies and their photos and PDFs stay on this device. Nothing is uploaded, and no server can read them.',
   },
   {
-    icon: <Lock className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />,
-    eyebrow: 'Your data, your device',
-    title: '100% On-Device & Zero Cloud',
-    body: 'Everything is encrypted locally in your browser. No internet server can read your data — not even us.',
+    icon: <Zap className="h-7 w-7 text-amber-300" />,
+    title: 'Copy, renew, dial: fast',
+    body: 'Tap Copy on any ID number. The Schedule tab warns you before renewals. The Emergency tab dials insurers and helplines even offline.',
   },
   {
-    icon: <Sparkles className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />,
-    eyebrow: 'Getting started',
-    title: "We'll build this together",
-    body: "One step at a time — starting with a 60-second win today. No need to add everything at once.",
+    icon: <Users className="h-7 w-7 text-emerald-300" />,
+    title: 'Private vs. shared',
+    body: 'Mark a record Private to keep it on this device only. Pair a spouse as Co-Owner to co-manage, or a Trusted viewer for read-only emergency access.',
   },
-];
+]
 
 export const WelcomeModal: React.FC = () => {
-  const [step, setStep] = useState(0);
-  const isLast = step === SCREENS.length - 1;
-  const screen = SCREENS[step];
-
-  const finish = () => markWelcomeSeen();
-
+  const [step, setStep] = useState(0)
+  const last = step === CARDS.length - 1
+  const card = CARDS[step]
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-      <div className="w-full max-w-sm sm:max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 flex flex-col gap-6">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 px-4" role="dialog" aria-modal="true" aria-label="Welcome tour">
+      <div className="flex w-full max-w-sm flex-col gap-5 rounded-lg border border-zinc-800 bg-zinc-950 p-5">
         <div className="flex justify-end">
-          <button
-            onClick={finish}
-            className="text-xs font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition"
-          >
-            Skip intro
+          <button type="button" onClick={markWelcomeV2Seen} className="min-h-9 px-2 font-mono text-[11px] text-zinc-500 touch-manipulation">
+            Skip
           </button>
         </div>
-
-        <div className="flex flex-col items-center text-center gap-4 px-2">
-          <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50">
-            {screen.icon}
-          </div>
-          <div className="space-y-1.5">
-            <span className="text-xs font-bold tracking-wider uppercase text-indigo-600 dark:text-indigo-400">
-              {screen.eyebrow}
-            </span>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{screen.title}</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{screen.body}</p>
-          </div>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900">{card.icon}</span>
+          <h2 className="text-lg font-bold text-zinc-100">{card.title}</h2>
+          <p className="text-sm leading-relaxed text-zinc-400">{card.body}</p>
         </div>
-
-        <div className="flex items-center justify-center gap-1.5">
-          {SCREENS.map((_, i) => (
-            <span
-              key={i}
-              className={`h-1.5 rounded-full transition-all ${
-                i === step ? 'w-5 bg-indigo-600' : 'w-1.5 bg-slate-200 dark:bg-slate-700'
-              }`}
-            />
+        <div className="flex justify-center gap-1.5">
+          {CARDS.map((_, i) => (
+            <span key={i} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-cyan-400' : 'w-1.5 bg-zinc-700'}`} />
           ))}
         </div>
-
-        {isLast ? (
-          <ActionButton
-            variant="primary"
-            className="w-full py-3 text-sm font-semibold rounded-2xl"
-            icon={<Sparkles className="w-4 h-4" />}
-            onClick={finish}
-          >
-            Start Chapter 1
-          </ActionButton>
-        ) : (
-          <ActionButton
-            variant="primary"
-            className="w-full py-3 text-sm font-semibold rounded-2xl"
-            icon={<ArrowRight className="w-4 h-4" />}
-            onClick={() => setStep((s) => s + 1)}
-          >
-            Next
-          </ActionButton>
-        )}
+        <button
+          type="button"
+          onClick={() => (last ? markWelcomeV2Seen() : setStep(step + 1))}
+          className="flex h-12 items-center justify-center gap-2 btn-gold rounded-lg text-sm font-bold touch-manipulation"
+        >
+          {last ? 'Get started' : 'Next'} <ArrowRight className="h-4 w-4" />
+        </button>
       </div>
     </div>
-  );
-};
+  )
+}

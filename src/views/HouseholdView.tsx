@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react'
+import { BackupReminder, QuickStartCard, SampleBanner } from '../components/household/HouseholdBanners'
+import { useVaultExport } from '../components/settings/useVaultExport'
+import { IosInstallBanner } from '../components/common/IosInstallBanner'
 import { Pencil, ShieldAlert } from 'lucide-react'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
@@ -29,7 +32,8 @@ export function HouseholdView() {
   const members = useHouseholdMembers()
   const assets = useHouseholdAssets()
   const records = useHouseholdRecords()
-  const { lens, canWrite } = useLensAccess()
+  const { lens, canWrite, canExport, isLocalSpace } = useLensAccess()
+  const { requestExport, dialog: exportDialog } = useVaultExport()
   // Scores, gaps and "missing document" prompts are for people who can act on them; the Trusted viewer only reads shared records.
   const showReadiness = canWrite
   const [selectedId, setSelectedId] = useState<string | undefined>()
@@ -114,10 +118,26 @@ export function HouseholdView() {
   const age = activeMember ? getAgeInYears(activeMember.dob) : null
   const ageLabel = age === null ? 'AGE UNKNOWN' : `${Math.floor(age)}Y`
 
+  const hasSample = isLocalSpace && recordList.some((r) => r.isSample)
+  const realCount = recordList.filter((r) => !r.isSample).length
+  const primary = memberList.find((m) => m.isPrimary) ?? memberList[0]
+  const firstOwner = activeId ?? primary?.id
+
   return (
     <div className="space-y-4">
+      <IosInstallBanner />
+      {hasSample && <SampleBanner />}
+      {canExport && <BackupReminder realRecordCount={realCount} onBackup={requestExport} />}
+      {exportDialog}
+      {isLocalSpace && canWrite && recordList.length < 3 && (
+        <QuickStartCard
+          onBloodGroup={() => primary && setEntityModal({ type: 'member', existing: primary })}
+          onAddId={() => firstOwner && setDrawer({ defaults: { ownerId: firstOwner, category: 'identity', subType: 'aadhaar' } })}
+          onAddHealth={() => firstOwner && setDrawer({ defaults: { ownerId: firstOwner, category: 'health', subType: 'mediclaim' } })}
+        />
+      )}
       {showReadiness && (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+      <div className="flex items-center justify-between gap-3 card-obsidian p-3">
         <div className="min-w-0">
           <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Household Readiness</p>
           <p className={`font-mono text-2xl font-black ${aggregateTone.text}`}>{aggregate}%</p>
@@ -149,7 +169,7 @@ export function HouseholdView() {
 
       {activeId && report && (
         <>
-          <section className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+          <section className="space-y-3 card-obsidian p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="break-words text-lg font-bold text-zinc-100">{activeMember?.name ?? selectedAsset?.name}</h2>

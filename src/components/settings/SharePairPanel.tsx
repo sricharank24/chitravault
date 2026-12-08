@@ -7,6 +7,8 @@ import { generatePairingBundle, getOrCreateVaultId, importPairingBundle, Envelop
 import { LOCAL_SPACE, ROLE_NAME, getActiveSpaceId, getDefaultVaultName, setActiveSpaceId } from '../../utils/vaultSpace'
 import { useBackLayer } from '../../utils/backNavigation'
 import { deleteMailbox, newWriteToken } from '../../utils/syncTransport'
+import { completePairing, useSharedVaultSyncing } from '../../utils/pairingFlow'
+import { runSilentSync } from '../../utils/autoSync'
 import { QrScannerPanel } from '../QrScannerPanel'
 
 const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
@@ -18,7 +20,7 @@ const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
 const QR_VISIBLE_MS = 120_000
 
 const field = 'h-11 w-full rounded border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none'
-const primary = 'h-11 rounded bg-emerald-500 px-4 text-sm font-bold text-zinc-950 disabled:opacity-50 touch-manipulation'
+const primary = 'h-11 btn-gold rounded px-4 text-sm font-bold disabled:opacity-50 touch-manipulation'
 const secondary = 'flex h-11 items-center justify-center gap-2 rounded border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-200 touch-manipulation'
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
@@ -81,6 +83,7 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
       // The owner keeps the (non-extractable) key too: it encrypts the envelopes pushed to this person.
       await db.issued_pairings.add({ pairingId, vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, writeToken: newWriteToken(), pairedAt: Date.now() })
       setPayload(bundle.pairingPayload)
+      void runSilentSync() // so the new device finds data waiting when it scans
     } catch {
       setError('Could not create a pairing code. Please try again.')
     } finally {
@@ -147,12 +150,14 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
 }
 
 /** Receiving side: scan or paste a pairing code, name the vault, store its key. */
-function LinkModal({ onClose }: { onClose: () => void }) {
+export function LinkModal({ onClose }: { onClose: () => void }) {
   const [scanning, setScanning] = useState(false)
   const [pasted, setPasted] = useState('')
   const [imported, setImported] = useState<ImportedPairing | null>(null)
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const syncingShared = useSharedVaultSyncing()
 
   const handleCode = useCallback(async (code: string) => {
     setScanning(false)
@@ -175,14 +180,11 @@ function LinkModal({ onClose }: { onClose: () => void }) {
     if (!imported) return
     if (!name.trim()) return setError('Give this vault a name.')
     try {
-      // Two people can share a first name: keep the switcher unambiguous.
-      const taken = new Set((await db.paired_vaults.toArray()).filter((v) => v.vaultId !== imported.vaultId).map((v) => v.label))
-      let label = name.trim()
-      for (let n = 2; taken.has(label); n++) label = `${name.trim()} (${n})`
-      // `put` replaces a previous pairing with the same vault, e.g. when the owner re-issues you a different role.
-      await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairingId: imported.pairingId, pairedAt: Date.now() })
+      setBusy(true)
+      await completePairing(imported, name)
       onClose()
     } catch {
+      setBusy(false)
       setError('Could not save the vault. Please try again.')
     }
   }
@@ -199,8 +201,8 @@ function LinkModal({ onClose }: { onClose: () => void }) {
           </p>
           <input aria-label="Vault name" placeholder="Vault name (e.g. Sricharan's Vault)" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={field} />
           {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
-          <button type="button" onClick={save} className={primary}>
-            Save Vault
+          <button type="button" onClick={save} disabled={busy} className={primary}>
+            {busy || syncingShared ? 'Syncing shared vault...' : 'Save Vault'}
           </button>
         </>
       ) : (

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { AlertTriangle, Download, ShieldCheck, Upload } from 'lucide-react';
 import { ActionButton } from '../ui/ActionButton';
-import { countBackupRecords, parseVaultBackup, restoreVaultBackup, VaultBackupError } from '../../utils/vaultBackup';
+import { countBackupRecords, parseVaultBackup, restoreVaultBackup, shareBackupFile, VaultBackupError } from '../../utils/vaultBackup';
 import {
   CORRUPTED_MESSAGE,
   decryptKoshToVault,
@@ -13,7 +13,7 @@ import {
 import { triggerTacticalHaptic } from '../../utils/tacticalFeedback';
 import { setPickerActive } from '../../utils/useAuthSession';
 import { RestoreConfirmDialog } from './RestoreConfirmDialog';
-import { PinChallengeDialog } from './PinChallengeDialog';
+import { PassphraseDialog } from './PassphraseDialog';
 import { useVaultExport } from './useVaultExport';
 
 interface StatusMessage {
@@ -62,13 +62,16 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ onRestored }) => {
   const [candidate, setCandidate] = useState<InspectedBackup | null>(null);
   /** Text of the confirmed .kosh file, waiting for its PIN. */
   const [sealedBackup, setSealedBackup] = useState<string | null>(null);
-  const { requestExport, dialog: exportDialog, isExporting } = useVaultExport((failed) =>
+  const [lastFile, setLastFile] = useState<File | null>(null);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
+  const { requestExport, dialog: exportDialog, isExporting } = useVaultExport((failed, file) => {
+    setLastFile(failed ? null : (file ?? null));
     setStatus(
       failed
         ? { type: 'error', message: 'Could not create a backup. Please try again.' }
-        : { type: 'success', message: 'Backup downloaded to this device.' },
-    ),
-  );
+        : { type: 'success', message: 'Encrypted backup downloaded to this device.' },
+    );
+  });
   const isBusy = isExporting || isRestoring;
 
   /** Applies a validated backup. Existing data is only replaced inside one transaction, so a failure leaves the vault untouched. */
@@ -167,7 +170,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ onRestored }) => {
         </span>
       </div>
       <p className="text-xs text-gray-500">
-        Everything stays on this device. Export a PIN-encrypted .kosh snapshot of your vault, or restore from one you saved earlier. Pick several backup files and the newest is found for you; older plain .json backups still work.
+        Everything stays on this device. Export a passphrase-encrypted .kosh snapshot of your vault, or restore from one you saved earlier. Pick several backup files and the newest is found for you; older plain .json backups still work.
       </p>
 
       {status && (
@@ -194,6 +197,12 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ onRestored }) => {
         >
           {isExporting ? 'Exporting…' : '[ EXPORT VAULT BACKUP ]'}
         </ActionButton>
+
+        {lastFile && canShare && (
+          <ActionButton type="button" variant="secondary" className="clip-chamfer rounded-none justify-center" onClick={() => void shareBackupFile(lastFile)}>
+            [ SHARE BACKUP FILE ]
+          </ActionButton>
+        )}
 
         {/*
           Restore picker fallback (Android Chrome has no showOpenFilePicker). Deliberately no `capture`
@@ -238,9 +247,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ onRestored }) => {
         />
       )}
       {sealedBackup !== null && (
-        <PinChallengeDialog
+        <PassphraseDialog
           title="[ Unseal Backup ]"
-          description="Enter Vault PIN used when this backup was created."
+          description="Enter the backup passphrase used when this backup was created (older backups: the vault PIN of that time)."
           submitLabel="[ Decrypt & Restore ]"
           onSubmit={handleUnseal}
           onCancel={() => setSealedBackup(null)}

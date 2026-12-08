@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-const LAST_BACKUP_KEY = 'kosh:lastBackupTimestamp'
+const LAST_BACKUP_KEY = 'kosh_last_backup_at'
+const LEGACY_LAST_BACKUP_KEY = 'kosh:lastBackupTimestamp'
 /** Fallback clock for vaults that have never been exported, so a brand-new install isn't nagged on day one. */
 const FIRST_SEEN_KEY = 'kosh:firstSeenTimestamp'
 export const BACKUP_STALE_DAYS = 7
@@ -32,7 +33,7 @@ export function recordBackup(now = Date.now()) {
 }
 
 export function getLastBackupTimestamp(): number | null {
-  return readTimestamp(LAST_BACKUP_KEY)
+  return readTimestamp(LAST_BACKUP_KEY) ?? readTimestamp(LEGACY_LAST_BACKUP_KEY)
 }
 
 export interface BackupHealthStatus {

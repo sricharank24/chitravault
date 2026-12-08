@@ -1,53 +1,35 @@
-import { useState } from 'react';
-import { isPinConfigured, verifyPin } from '../../utils/auth';
-import { exportVaultBackup } from '../../utils/vaultBackup';
-import { PinChallengeDialog } from './PinChallengeDialog';
+import { useState } from 'react'
+import { exportVaultBackup } from '../../utils/vaultBackup'
+import { PassphraseDialog } from './PassphraseDialog'
 
-/**
- * Shared export flow. The vault PIN is never kept in memory after unlock (and
- * biometric unlock never sees it at all), so sealing a `.kosh` backup asks for
- * the PIN each time. With no PIN configured it falls back to a plain export.
- */
-export function useVaultExport(onDone?: (error: boolean) => void) {
-  const [isPrompting, setIsPrompting] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-
-  const run = async (pin?: string) => {
-    setIsExporting(true);
-    try {
-      await exportVaultBackup(pin);
-      onDone?.(false);
-    } catch {
-      onDone?.(true);
-      throw new Error('export failed');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const requestExport = () => {
-    if (isPinConfigured()) setIsPrompting(true);
-    else void run().catch(() => undefined);
-  };
+/** Shared export flow: asks for a backup passphrase (twice), seals the vault with it, downloads the .kosh file. */
+export function useVaultExport(onDone?: (error: boolean, file?: File) => void) {
+  const [isPrompting, setIsPrompting] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
 
   const dialog = isPrompting ? (
-    <PinChallengeDialog
+    <PassphraseDialog
       title="[ Seal Backup ]"
-      description="Enter your vault PIN. It encrypts this backup, and you'll need the same PIN to restore it."
+      description="Choose a backup passphrase. It encrypts this file, and you will need it to restore."
       submitLabel="[ Encrypt & Export ]"
+      confirm
       onCancel={() => setIsPrompting(false)}
-      onSubmit={async (pin) => {
-        if (!(await verifyPin(pin))) return 'INCORRECT PIN';
+      onSubmit={async (passphrase) => {
+        setIsExporting(true)
         try {
-          await run(pin);
+          const file = await exportVaultBackup(passphrase)
+          setIsPrompting(false)
+          onDone?.(false, file)
+          return null
         } catch {
-          return 'EXPORT FAILED // TRY AGAIN';
+          onDone?.(true)
+          return 'EXPORT FAILED // TRY AGAIN'
+        } finally {
+          setIsExporting(false)
         }
-        setIsPrompting(false);
-        return null;
       }}
     />
-  ) : null;
+  ) : null
 
-  return { requestExport, dialog, isExporting };
+  return { requestExport: () => setIsPrompting(true), dialog, isExporting }
 }

@@ -44,6 +44,7 @@ export const SUBTYPES: Record<HouseholdCategory, { value: string; label: string 
     { value: 'epf_uan', label: 'EPF / UAN' },
     { value: 'ppf', label: 'PPF' },
     { value: 'nps', label: 'NPS' },
+    { value: 'bullion', label: 'Gold & Silver Bullion' },
   ],
   vehicles: [
     { value: 'rc', label: 'RC Book' },

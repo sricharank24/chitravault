@@ -16,6 +16,9 @@ export interface MemberVitals {
   relationship: string
   /** Undefined when not recorded (or marked unknown). */
   bloodGroup?: string
+  allergies?: string
+  iceName?: string
+  icePhone?: string
   /** Critical medical notes: the notes of the member's Health Note records. */
   notes: string[]
 }
@@ -42,9 +45,22 @@ export interface RsaCard {
   helplines: string[]
 }
 
+export interface LifeEmergencyCard {
+  recordId: string
+  insurer: string
+  policyNumber: string
+  sumAssured: string
+  nominee: string
+  helplineText: string
+  helplines: string[]
+}
+
 export interface EmergencyData {
   vitals: MemberVitals[]
   health: HealthEmergencyCard | null
+  /** Every non-lapsed-or-not health policy, so no family member's cover is hidden behind a single "best" card. */
+  healthAll: HealthEmergencyCard[]
+  life: LifeEmergencyCard[]
   rsa: RsaCard[]
 }
 
@@ -77,6 +93,9 @@ export function extractEmergencyData(
       name: member.name,
       relationship: ROLE_NAMES[member.role],
       bloodGroup: member.bloodGroup && member.bloodGroup !== 'UNKNOWN' ? member.bloodGroup : undefined,
+      allergies: member.allergies?.trim() || undefined,
+      iceName: member.iceName?.trim() || undefined,
+      icePhone: member.icePhone?.trim() || undefined,
       notes,
     }
   })
@@ -87,10 +106,10 @@ export function extractEmergencyData(
     (primaryId && (r.ownerId === primaryId || coveredMemberIds(r).includes(primaryId)) ? 4 : 0) +
     (isLive(r, now) ? 2 : 0) +
     (r.details?.plan_type === 'floater' ? 1 : 0)
-  const bestHealth = records.filter(isHealthPolicy).sort((a, b) => rank(b) - rank(a))[0]
+  const sortedHealth = records.filter(isHealthPolicy).sort((a, b) => rank(b) - rank(a))
+  const bestHealth = sortedHealth[0]
   const memberName = (id: string) => members.find((m) => m.id === id)?.name
-  const health: HealthEmergencyCard | null = bestHealth
-    ? {
+  const toHealthCard = (bestHealth: HouseholdRecord): HealthEmergencyCard => ({
         recordId: bestHealth.id,
         insurer: bestHealth.institutionOrIssuer || bestHealth.title,
         policyNumber: bestHealth.accountOrPolicyNumber ?? '',
@@ -98,8 +117,20 @@ export function extractEmergencyData(
         helplineText: text(bestHealth.details?.toll_free),
         helplines: extractPhoneNumbers(text(bestHealth.details?.toll_free)),
         coveredNames: coveredMemberIds(bestHealth).flatMap((id) => memberName(id) ?? []),
-      }
-    : null
+  })
+  const healthAll = sortedHealth.map(toHealthCard)
+  const health: HealthEmergencyCard | null = bestHealth ? toHealthCard(bestHealth) : null
+  const life = records
+    .filter((r) => r.category === 'life' && (r.subType === 'term_life' || r.subType === 'employer_life'))
+    .map((r): LifeEmergencyCard => ({
+      recordId: r.id,
+      insurer: r.institutionOrIssuer || r.title,
+      policyNumber: r.accountOrPolicyNumber ?? '',
+      sumAssured: text(r.details?.sum_assured),
+      nominee: r.nomineeName ?? '',
+      helplineText: text(r.details?.toll_free),
+      helplines: extractPhoneNumbers(text(r.details?.toll_free)),
+    }))
 
   // One RSA card per vehicle: its newest still-valid insurance (or the most recent one if all have lapsed).
   const byVehicle = new Map<string, HouseholdRecord>()
@@ -121,7 +152,7 @@ export function extractEmergencyData(
     }
   })
 
-  return { vitals, health, rsa }
+  return { vitals, health, healthAll, life, rsa }
 }
 
 /** Reads the live household tables. Works before unlock and offline: it's only IndexedDB. */

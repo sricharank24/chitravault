@@ -18,6 +18,11 @@ import { QuickAddCadenceBar, FREQUENCY_OPTIONS, cadenceInputClass } from '../com
 import { useRowBurst, RowBurstOverlay, RowGlitchScanline } from '../components/RowBurstEffect'
 import { completeCadence, undoCadence } from '../utils/cadenceActions'
 import { addMonthsIso, todayIso } from '../utils/cadenceDates'
+import { downloadIcs } from '../utils/ics'
+import { HorizonArc } from '../components/schedule/HorizonArc'
+import { daysFromToday, horizonOf, HORIZONS, type HorizonId } from '../utils/horizons'
+import { CalendarPlus, Check, Copy } from 'lucide-react'
+import { FeatureHintBanner } from '../components/common/FeatureHintBanner'
 import { resolveRadarBucket, type CycleBucket, type RecurringItem } from '../utils/radarLifecycle'
 import {
   formatCycleRange,
@@ -60,44 +65,6 @@ function ResolvedStamp() {
         [ // NEUTRALIZED ]
       </span>
     </div>
-  )
-}
-
-/** Signed net of the active items in a section: outgo counts positive, incoming negative. Null if nothing in it has a value. */
-function sectionNet(items: RadarRowItem[]): number | null {
-  let net = 0
-  let hasMoney = false
-  for (const item of items) {
-    const cash =
-      item.kind === 'cadence'
-        ? item.cadence.amount != null && item.cadence.amount > 0
-          ? { amount: item.cadence.amount, flow: item.cadence.flowType ?? 'outgo' }
-          : null
-        : item.kind === 'document'
-          ? getDocumentCashflow(item.doc)
-          : null // household expiries carry no money
-    if (!cash) continue
-    hasMoney = true
-    net += cash.flow === 'incoming' ? -cash.amount : cash.amount
-  }
-  return hasMoney ? net : null
-}
-
-function NetBadge({ net, label = 'Net:', suffix = '' }: { net: number; label?: string; suffix?: string }) {
-  const masked = usePrivacyMask()
-  const tone =
-    net > 0
-      ? 'text-amber-400 bg-amber-950/40 border-amber-500/30'
-      : net < 0
-        ? 'text-emerald-400 bg-emerald-950/40 border-emerald-500/30'
-        : 'text-zinc-400 bg-zinc-900/60 border-zinc-700'
-  const sign = net > 0 ? '-' : net < 0 ? '+' : ''
-  return (
-    <span className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] ${tone}`}>
-      {label} {sign}
-      {rupees(Math.abs(net), masked)}
-      {suffix}
-    </span>
   )
 }
 
@@ -525,9 +492,13 @@ function toRecurringItem(item: Pick<RadarRowItem, 'kind'> & { cadence?: SavedCad
   }
 }
 
-const BUCKET_SECTIONS: { id: Exclude<CycleBucket, 'DORMANT_FUTURE'>; label: string }[] = [
-  { id: 'THIS_CYCLE', label: 'This Cycle' },
-  { id: 'NEXT_CYCLE', label: 'Next Cycle' },
+type FilterId = 'all' | 'self' | 'wife' | 'parents' | 'vehicles'
+const FILTERS: { id: FilterId; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'self', label: 'Self' },
+  { id: 'wife', label: 'Wife' },
+  { id: 'parents', label: 'Parents' },
+  { id: 'vehicles', label: 'Vehicles' },
 ]
 
 const hasExpiry = (doc: VaultDocument) => Boolean(doc.expiryDate)
@@ -535,6 +506,7 @@ const hasExpiry = (doc: VaultDocument) => Boolean(doc.expiryDate)
 export function RadarView({ onOpenDocument }: RadarViewProps) {
   const expiringDocuments = useLegacyDocuments(hasExpiry)
   const { canWrite, isLocalSpace } = useLensAccess()
+  const masked = usePrivacyMask()
   // Cadences are this device's own tasks and carry no sharing flags: a paired vault and the read-only Trusted lens never show them.
   const ownCadences = canWrite && isLocalSpace
   const allCadences = useLiveQuery(() => (ownCadences ? db.cadences.toArray() : []), [ownCadences])
@@ -543,7 +515,10 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   const householdAssets = useHouseholdAssets()
   const [openRecordId, setOpenRecordId] = useState<string | null>(null)
   const [anchorDay, setAnchorDay] = useState(() => getStoredAnchorDay())
-  const [isDormantExpanded, setIsDormantExpanded] = useState(false)
+  const [horizon, setHorizon] = useState<HorizonId>('d30')
+  const [showBeyond, setShowBeyond] = useState(false)
+  const [filter, setFilter] = useState<FilterId>('all')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [isCompletedExpanded, setIsCompletedExpanded] = useState(false)
   const [editingCadenceId, setEditingCadenceId] = useState<number | null>(null)
   const shockwave = useShockwave()
@@ -599,9 +574,43 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   ].sort((a, b) => a.classificationDate.localeCompare(b.classificationDate))
 
   const now = new Date()
-  const bucketOf = (item: RadarRowItem) => resolveRadarBucket(toRecurringItem(item), now, anchorDay)
-  const itemsIn = (bucket: CycleBucket) => activeItems.filter((item) => bucketOf(item) === bucket)
-  const dormantItems = itemsIn('DORMANT_FUTURE')
+  const memberRole = new Map((householdMembers ?? []).map((m) => [m.id, m.role]))
+  const assetIds = new Set((householdAssets ?? []).filter((a) => a.type === 'vehicle').map((a) => a.id))
+  const dueDateOf = (item: RadarRowItem) => (item.kind === 'cadence' ? item.cadence.nextDueDate : item.kind === 'document' ? (item.doc.expiryDate as string) : item.entry.expiryDate)
+  const groupOf = (item: RadarRowItem): FilterId | null => {
+    if (item.kind === 'cadence') return item.cadence.category === 'vehicle' ? 'vehicles' : null
+    if (item.kind === 'document') return item.doc.category === 'Vehicle' ? 'vehicles' : null
+    const { ownerId, category } = item.entry
+    if (category === 'vehicles' || assetIds.has(ownerId)) return 'vehicles'
+    const role = memberRole.get(ownerId)
+    return role === 'self' ? 'self' : role === 'spouse' ? 'wife' : role === 'parent' ? 'parents' : null
+  }
+  const filtered = activeItems.filter((item) => filter === 'all' || groupOf(item) === filter)
+  const byHorizon = (id: HorizonId | 'beyond') => filtered.filter((item) => horizonOf(daysFromToday(dueDateOf(item), now)) === id)
+  const counts = Object.fromEntries(HORIZONS.map((h) => [h.id, byHorizon(h.id).length])) as Record<HorizonId, number>
+  const beyondItems = byHorizon('beyond')
+  const deckItems = (showBeyond ? beyondItems : byHorizon(horizon)).sort((a, b) => dueDateOf(a).localeCompare(dueDateOf(b)))
+  const hubLabel = showBeyond ? 'Beyond 365d' : (HORIZONS.find((h) => h.id === horizon)?.label ?? '')
+  const dueTotal = deckItems.reduce((sum, item) => {
+    const cash = item.kind === 'cadence' ? (item.cadence.amount ? { amount: item.cadence.amount, flow: item.cadence.flowType ?? 'outgo' } : null) : item.kind === 'document' ? getDocumentCashflow(item.doc) : null
+    return cash && cash.flow !== 'incoming' ? sum + cash.amount : sum
+  }, 0)
+
+  const copyText = (item: RadarRowItem): string => {
+    if (item.kind === 'household') return (householdRecords ?? []).find((r) => r.id === item.entry.recordId)?.accountOrPolicyNumber || `${item.entry.title}: ${item.entry.expiryDate}`
+    if (item.kind === 'document') return item.doc.documentNumber || `${item.doc.title}: ${item.doc.expiryDate}`
+    return `${item.cadence.title}: due ${item.cadence.nextDueDate}`
+  }
+  const titleOf = (item: RadarRowItem) => (item.kind === 'cadence' ? item.cadence.title : item.kind === 'document' ? item.doc.title : item.entry.title)
+  const copy = async (item: RadarRowItem) => {
+    try {
+      await navigator.clipboard.writeText(copyText(item).replace(/\s+/g, ' ').trim())
+      setCopiedId(item.id)
+      setTimeout(() => setCopiedId((c) => (c === item.id ? null : c)), 1800)
+    } catch {
+      // Clipboard blocked.
+    }
+  }
 
   const isEmpty = allCadences !== undefined && allCadences.length === 0 && activeItems.length === 0
 
@@ -650,6 +659,7 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         <p className="mt-0.5 text-left text-xs text-gray-400">
           Active dues and recurring household operations — fully offline.
         </p>
+        <div className="mt-2"><FeatureHintBanner id="schedule_tab">Renewals from your records appear here automatically. Tap &quot;+ Calendar&quot; to get a phone reminder 7 days before.</FeatureHintBanner></div>
         <div className="mt-2 flex w-full items-center justify-between gap-2 whitespace-nowrap">
           <span className="shrink-0 rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono text-[11px] text-cyan-400">
             {formatCycleRange(getCurrentCycleWindow(anchorDay))}
@@ -693,43 +703,61 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
           </div>
         )}
 
-        {BUCKET_SECTIONS.map((section) => {
-          const items = itemsIn(section.id)
-          if (items.length === 0) return null
-          // Each cycle's net is computed from its own items only — Next Cycle is never blended into This Cycle's total.
-          const net = sectionNet(items)
-          return (
-            <div key={section.id} className="flex flex-col gap-2 text-left">
-              <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="text-sm font-semibold text-zinc-200">{section.label}</span>
-                {net !== null &&
-                  (section.id === 'THIS_CYCLE' ? <NetBadge net={net} /> : <NetBadge net={net} label="Next cycle net:" />)}
-              </div>
-              <div className="clip-chamfer-sm divide-y divide-vault border border-vault bg-vault-card">
-                {items.map(renderActiveRow)}
-              </div>
-            </div>
-          )
-        })}
+        <div className="card-obsidian p-3">
+          <HorizonArc
+            active={showBeyond ? null : horizon}
+            counts={counts}
+            hubLabel={hubLabel}
+            hubCount={deckItems.length}
+            hubTotal={dueTotal > 0 ? rupees(dueTotal, masked) : '—'}
+            onSelect={(id) => {
+              setShowBeyond(false)
+              setHorizon(id)
+            }}
+          />
+        </div>
 
-        {dormantItems.length > 0 && (
-          <div className="flex flex-col gap-2 text-left">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Filter by member or category">
+          {FILTERS.map((f) => (
             <button
+              key={f.id}
               type="button"
-              onClick={() => setIsDormantExpanded((v) => !v)}
-              aria-expanded={isDormantExpanded}
-              className="flex w-full items-center gap-1.5 text-left font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`micro-label min-h-9 shrink-0 rounded-full border px-3.5 touch-manipulation ${filter === f.id ? 'btn-gold' : 'border-vault bg-vault-card text-zinc-400'}`}
             >
-              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isDormantExpanded ? '' : '-rotate-90'}`} />
-              <span>Dormant horizons ({dormantItems.length})</span>
+              {f.label}
             </button>
-            {isDormantExpanded && (
-              <div className="clip-chamfer-sm divide-y divide-vault border border-vault bg-vault-card opacity-80">
-                {dormantItems.map(renderActiveRow)}
-              </div>
-            )}
-          </div>
+          ))}
+          <button
+            type="button"
+            aria-pressed={showBeyond}
+            onClick={() => setShowBeyond((v) => !v)}
+            className={`micro-label min-h-9 shrink-0 rounded-full border px-3.5 touch-manipulation ${showBeyond ? 'border-[#E2B866] text-[#F2D28B]' : 'border-dashed border-zinc-700 text-zinc-500'}`}
+          >
+            Beyond 365d ({beyondItems.length})
+          </button>
+        </div>
+
+        {deckItems.length === 0 && !isEmpty && (
+          <p className="card-obsidian px-3 py-6 text-center text-sm text-zinc-500">Nothing due in this horizon{filter === 'all' ? '' : ' for this filter'}.</p>
         )}
+
+        <div className="flex flex-col gap-3">
+          {deckItems.map((item) => (
+            <article key={item.id} className="card-obsidian overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+              {renderActiveRow(item)}
+              <div className="grid grid-cols-2 divide-x divide-vault border-t border-vault">
+                <button type="button" onClick={() => downloadIcs(titleOf(item), dueDateOf(item), `${titleOf(item)} is due on ${dueDateOf(item)}.`)} className="micro-label flex min-h-11 items-center justify-center gap-1.5 text-[#F2D28B] active:bg-white/5 touch-manipulation">
+                  <CalendarPlus className="h-3.5 w-3.5" /> Add to Calendar
+                </button>
+                <button type="button" onClick={() => void copy(item)} className="micro-label flex min-h-11 items-center justify-center gap-1.5 text-zinc-300 active:bg-white/5 touch-manipulation">
+                  {copiedId === item.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />} {copiedId === item.id ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       {(completedCadences.length > 0 || acknowledgedDocuments.length > 0) && (

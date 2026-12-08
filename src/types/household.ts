@@ -24,6 +24,13 @@ export interface HouseholdMember {
   dob?: string // YYYY-MM-DD
   bloodGroup?: BloodGroup
   isPrimary?: boolean
+  /** Free-text allergies, shown on the Emergency tab. */
+  allergies?: string
+  /** In-case-of-emergency contact for this member. */
+  iceName?: string
+  icePhone?: string
+  /** Seeded by "Explore with Sample Family Data"; never synced, removed by "Clear & Start My Vault". */
+  isSample?: boolean
   /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
   sourceVaultId?: string
   createdAt: string
@@ -35,6 +42,7 @@ export interface HouseholdAsset {
   type: AssetType
   name: string
   identifier?: string // Reg No, PID, SAS number
+  isSample?: boolean
   /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
   sourceVaultId?: string
   createdAt: string
@@ -54,6 +62,8 @@ export interface HouseholdRecord {
   nomineeStatus?: NomineeStatus
   nomineeName?: string
   notes?: string
+  /** Seeded sample data: never synced, removed by "Clear & Start My Vault". */
+  isSample?: boolean
   /** Device-only: hidden from Co-Owner and Trusted views and never synced. Absent = false. */
   isPrivate?: boolean
   /** Visible in the read-only Trusted (emergency viewer) lens. Ignored while `isPrivate`. Absent = false. */

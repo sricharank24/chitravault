@@ -4,6 +4,8 @@ import { BackButton } from '../components/ui/BackButton'
 import { SyncPanel } from '../components/settings/SyncPanel'
 import { SharePairPanel } from '../components/settings/SharePairPanel'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
+import { resetAllHints } from '../components/common/FeatureHintBanner'
+import { replayWelcomeTour } from '../utils/welcomeTour'
 import { BackupPanel } from '../components/settings/BackupPanel'
 import {
   isAudioFeedbackEnabled,
@@ -75,6 +77,40 @@ function AccessGuide() {
   )
 }
 
+const HOW_IT_WORKS: { term: string; text: string }[] = [
+  { term: 'Local storage', text: 'Everything, including photos and PDFs, stays on this device. Only encrypted sync envelopes leave it, and only for people you pair.' },
+  { term: 'Add and find', text: 'Household tab: pick a person or asset, open a section and tap + to add. Tap Copy on a record to copy its number.' },
+  { term: 'Renewals', text: 'Schedule tab lists expiries and recurring tasks. Use + Calendar for a phone reminder 7 days ahead.' },
+  { term: 'Emergency', text: 'Emergency tab shows blood group, allergies, ICE contacts and insurer helplines, and the offline QR card.' },
+  { term: 'Sharing', text: 'Private stays on this device. Pair a Co-Owner to co-manage, or a Trusted viewer for read-only emergency access. Sync runs quietly in the background.' },
+  { term: 'Backups', text: 'Settings → Backup creates a passphrase-encrypted .kosh file. Keep a copy off this phone, and remember the passphrase.' },
+]
+
+function HowKoshWorks() {
+  const [note, setNote] = useState<string | null>(null)
+  const btn = 'min-h-11 flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 font-mono text-[11px] font-bold text-zinc-200 touch-manipulation'
+  return (
+    <details className="rounded border border-zinc-800 bg-zinc-900/90">
+      <summary className="flex min-h-12 cursor-pointer select-none items-center px-3 font-mono text-[11px] font-bold tracking-wider text-zinc-300 touch-manipulation">HOW KOSH WORKS</summary>
+      <div className="space-y-3 px-3 pb-3">
+        <dl className="space-y-2">
+          {HOW_IT_WORKS.map(({ term, text }) => (
+            <div key={term}>
+              <dt className="font-mono text-[11px] font-bold text-cyan-300">{term}</dt>
+              <dd className="text-xs text-zinc-400">{text}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex gap-2">
+          <button type="button" className={btn} onClick={replayWelcomeTour}>Replay Welcome Tour</button>
+          <button type="button" className={btn} onClick={() => { resetAllHints(); setNote('Tips will show again.') }}>Reset Tips</button>
+        </div>
+        {note && <p role="status" className="font-mono text-[11px] text-emerald-400">{note}</p>}
+      </div>
+    </details>
+  )
+}
+
 export function SettingsView({ onBack }: SettingsViewProps) {
   const [audio, setAudio] = useState(isAudioFeedbackEnabled)
   const [haptic, setHaptic] = useState(isHapticFeedbackEnabled)
@@ -118,6 +154,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
       {canExport && <SharePairPanel />}
 
+      <HowKoshWorks />
       <AccessGuide />
 
       <section className="space-y-2">

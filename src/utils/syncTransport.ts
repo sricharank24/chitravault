@@ -1,7 +1,9 @@
 import type { EntityTable } from 'dexie'
 import { db, type IssuedPairing, type PairedVault } from '../db'
 import type { HouseholdAsset, HouseholdMember, HouseholdRecord } from '../types/household'
-import { buildEncryptedEnvelope, getOrCreateVaultId, openEncryptedEnvelope, type EncryptedEnvelope, type SyncPayload, type SyncSource } from './cryptoEnvelope'
+import { buildEncryptedEnvelope, getOrCreateVaultId, openEncryptedEnvelope, type DeletedIds, type EncryptedEnvelope, type SyncPayload, type SyncSource } from './cryptoEnvelope'
+import { pruneTombstones, untracked } from './changeTracking'
+import { isPrivateRecord } from './recordFlags'
 import { scopeId, scopeRecord, unscopeId, unscopeRecord } from './spaceIds'
 
 /**
@@ -82,7 +84,15 @@ export async function loadOwnSource(): Promise<SyncSource> {
     db.household_assets.filter((a) => !a.sourceVaultId).toArray(),
     db.household_records.filter((r) => !r.sourceVaultId).toArray(),
   ])
-  return { vaultId: getOrCreateVaultId(), members, assets, records }
+  return { vaultId: getOrCreateVaultId(), members, assets, records, deletedIds: await loadTombstones() }
+}
+
+/** Tombstones for this device's own deletions (pruned after 90 days). */
+async function loadTombstones(): Promise<DeletedIds> {
+  await pruneTombstones()
+  const rows = await db.deleted_tombstones.toArray()
+  const ids = (table: string) => rows.filter((r) => r.table === table).map((r) => r.id)
+  return { members: ids('household_members'), assets: ids('household_assets'), records: ids('household_records') }
 }
 
 export interface PushReport {
@@ -172,13 +182,19 @@ export async function pullPairedVault(vaultId: string): Promise<PullReport> {
   const previous = vault.syncedIds ?? { members: [], assets: [], records: [] }
 
   const ownVaultId = vault.vaultId
-  await db.transaction('rw', db.paired_vaults, db.household_members, db.household_assets, db.household_records, async () => {
+  const gone = {
+    members: (payload.deletedIds?.members ?? []).map((id) => scopeId(ownVaultId, id)),
+    assets: (payload.deletedIds?.assets ?? []).map((id) => scopeId(ownVaultId, id)),
+    records: (payload.deletedIds?.records ?? []).map((id) => scopeId(ownVaultId, id)),
+  }
+  await untracked(() => db.transaction('rw', db.paired_vaults, db.household_members, db.household_assets, db.household_records, async () => {
     /** Upserts into `table`, never touching a row that belongs to another space or is newer locally. */
     async function merge<T extends { id: string; sourceVaultId?: string; updatedAt: string }>(table: EntityTable<T, 'id'>, incoming: T[], previousIds: string[]) {
       for (const row of incoming) {
         const local = await table.get(row.id as never)
         if (local && local.sourceVaultId !== ownVaultId) continue
         if (local && local.updatedAt > row.updatedAt) continue
+        if (gone.members.includes(row.id) || gone.assets.includes(row.id) || gone.records.includes(row.id)) continue
         await table.put(row as never)
       }
       // Removed by the owner since the last pull. Rows that were never pulled (created here) are not in `previousIds`.
@@ -188,11 +204,15 @@ export async function pullPairedVault(vaultId: string): Promise<PullReport> {
     await merge(db.household_members, members, previous.members)
     await merge(db.household_assets, assets, previous.assets)
     await merge(db.household_records, records, previous.records)
+    // Explicit deletions from the owner (only rows that belong to this vault's space).
+    await db.household_members.filter((m) => m.sourceVaultId === ownVaultId && gone.members.includes(m.id)).delete()
+    await db.household_assets.filter((a) => a.sourceVaultId === ownVaultId && gone.assets.includes(a.id)).delete()
+    await db.household_records.filter((r) => r.sourceVaultId === ownVaultId && gone.records.includes(r.id)).delete()
     await db.paired_vaults.update(ownVaultId, {
       lastSyncedAt: Date.now(),
       syncedIds: { members: members.map((m) => m.id), assets: assets.map((a) => a.id), records: records.map((r) => r.id) },
     })
-  })
+  }))
   return { status: 'updated', records: records.length }
 }
 
@@ -223,6 +243,7 @@ export async function pushCoOwnerChanges(vaultId: string): Promise<void> {
     members: members.map((m) => strip({ ...m, id: unscopeId(vaultId, m.id) })),
     assets: assets.map((a) => strip({ ...a, id: unscopeId(vaultId, a.id) })),
     records: records.map((r) => strip(unscopeRecord(vaultId, r))),
+    deletedIds: await loadTombstones(),
   }
 
   // The token is saved before the first write so a retry after a dropped connection reuses it.
@@ -230,6 +251,60 @@ export async function pushCoOwnerChanges(vaultId: string): Promise<void> {
   if (!vault.upstreamToken) await db.paired_vaults.update(vaultId, { upstreamToken: token })
   const envelope = await buildEncryptedEnvelope('co_owner', vault.cryptoKey, source)
   await relay('PUT', await channelIdFor(vaultId, vault.pairingId, 'upstream'), { token, body: envelope })
+}
+
+// --- Owner: pull Co-Owner upstream (Track E5) ----------------------------------------
+
+export interface UpstreamReport {
+  merged: number
+  failed: number
+}
+
+/**
+ * For each active Co-Owner pairing, fetches the upstream mailbox, decrypts it with that pairing's key, strips any
+ * `<vaultId>~` prefix and merges the non-private additions / edits into the owner's own tables, last-write-wins on
+ * `updatedAt`. Never overwrites a newer (or equal) owner edit, never touches an `isPrivate` row, never resurrects a
+ * row the owner deleted, and ignores the Co-Owner's `deletedIds` entirely: Co-Owners cannot delete shared rows.
+ */
+export async function pullCoOwnerUpstream(): Promise<UpstreamReport> {
+  const report: UpstreamReport = { merged: 0, failed: 0 }
+  const pairings = (await db.issued_pairings.toArray()).filter((p) => p.role === 'co_owner' && p.writeToken)
+  for (const pairing of pairings) {
+    try {
+      const response = await relay('GET', await channelIdFor(pairing.vaultId, pairing.pairingId, 'upstream'))
+      if (response.status === 404) continue
+      const payload = await openEncryptedEnvelope(await response.json(), pairing.cryptoKey)
+      if (payload.vaultId !== pairing.vaultId || payload.role !== 'co_owner') throw new SyncError('invalid')
+      const vid = pairing.vaultId
+      const tombstoned = new Set((await db.deleted_tombstones.toArray()).map((t) => t.id))
+      let touched = 0
+      await untracked(() => db.transaction('rw', db.household_members, db.household_assets, db.household_records, async () => {
+        async function merge<T extends { id: string; sourceVaultId?: string; updatedAt: string; isPrivate?: boolean; visibility?: 'household' | 'trusted' | 'private' }>(table: EntityTable<T, 'id'>, incoming: T[], keepLocal: (local: T) => Partial<T>) {
+          for (const row of incoming) {
+            if (tombstoned.has(row.id) || isPrivateRecord(row)) continue
+            const local = await table.get(row.id as never)
+            if (local && (local.sourceVaultId || isPrivateRecord(local) || local.updatedAt >= row.updatedAt)) continue
+            await table.put({ ...row, ...(local ? keepLocal(local) : {}), sourceVaultId: undefined } as never)
+            touched++
+          }
+        }
+        const members = (payload.members as HouseholdMember[]).map((m) => ({ ...m, id: unscopeId(vid, m.id), isPrimary: undefined, isSample: undefined }))
+        const assets = (payload.assets as HouseholdAsset[]).map((a) => ({ ...a, id: unscopeId(vid, a.id), isSample: undefined }))
+        const records = payload.records.map((r) => ({ ...unscopeRecord(vid, r as HouseholdRecord), isSample: undefined }))
+        await merge(db.household_members, members, (l) => ({ isPrimary: l.isPrimary, createdAt: l.createdAt }))
+        await merge(db.household_assets, assets, (l) => ({ createdAt: l.createdAt }))
+        await merge(db.household_records, records, (l) => ({
+          attachments: l.attachments, attachmentId: l.attachmentId, legacyDocumentId: l.legacyDocumentId,
+          isPrivate: undefined, visibility: undefined, createdAt: l.createdAt,
+        }))
+      }))
+      report.merged += touched
+    } catch (error) {
+      if (error instanceof SyncError && (error.kind === 'offline' || error.kind === 'unavailable')) throw error
+      report.failed++
+    }
+  }
+  return report
 }
 
 // --- Everything --------------------------------------------------------------------
@@ -244,6 +319,9 @@ export interface SyncSummary {
 /** One manual round: push to everyone paired with this device, then (Co-Owner vaults push upstream first) pull each linked vault. */
 export async function syncAll(): Promise<SyncSummary> {
   const summary: SyncSummary = { pushed: 0, pulled: 0, needsRepair: 0, failed: 0 }
+  // Fold Co-Owner edits into the household first, so the fresh downstream envelopes already contain them.
+  const upstream = await pullCoOwnerUpstream()
+  summary.failed += upstream.failed
   const owner = await pushOwnerEnvelopes()
   summary.pushed += owner.pushed
   summary.needsRepair += owner.needsRepair

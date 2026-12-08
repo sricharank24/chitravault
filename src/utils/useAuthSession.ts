@@ -3,7 +3,7 @@ import { isPinConfigured } from './auth'
 
 export const IDLE_LOCK_MS = 5 * 60 * 1000
 /** How long the app may sit in the background before returning to it requires the PIN again. */
-export const BACKGROUND_GRACE_MS = 90 * 1000
+export const BACKGROUND_GRACE_MS = 2 * 60 * 1000
 const BACKGROUNDED_AT_KEY = 'kosh:backgroundedAt'
 const ACTIVITY_EVENTS = ['mousemove', 'keydown', 'touchstart'] as const
 
@@ -33,6 +33,7 @@ export function useAuthSession() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [hasPin, setHasPin] = useState(isPinConfigured)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const hiddenTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const lock = useCallback(() => setIsAuthenticated(false), [])
   const unlock = useCallback(() => setIsAuthenticated(true), [])
@@ -53,8 +54,14 @@ export function useAuthSession() {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         sessionStorage.setItem(BACKGROUNDED_AT_KEY, Date.now().toString())
+        // Lock while hidden too (not only on return), unless a camera / file picker is what hid the page.
+        clearTimeout(hiddenTimer.current)
+        hiddenTimer.current = setTimeout(() => {
+          if (!isPickerActive()) lock()
+        }, BACKGROUND_GRACE_MS)
         return
       }
+      clearTimeout(hiddenTimer.current)
       const stored = sessionStorage.getItem(BACKGROUNDED_AT_KEY)
       sessionStorage.removeItem(BACKGROUNDED_AT_KEY)
       const pickerWasOpen = isPickerActive()
@@ -75,6 +82,7 @@ export function useAuthSession() {
     document.addEventListener('cancel', onPickerClose, true)
     return () => {
       clearTimeout(idleTimer.current)
+      clearTimeout(hiddenTimer.current)
       ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, resetIdle))
       document.removeEventListener('visibilitychange', onVisibility)
       document.removeEventListener('click', onPickerOpen, true)

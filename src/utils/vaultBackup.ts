@@ -1,6 +1,7 @@
 import { db, putRestoredDocuments, type Cadence, type Contact, type VaultDocument } from '../db'
 import type { HouseholdAsset, HouseholdMember, HouseholdRecord } from '../types/household'
 import { migrateLegacyDocumentsIfNeeded } from './householdMigration'
+import { untracked } from './changeTracking'
 import { recordBackup } from './backupHealth'
 import { encryptVaultToKosh } from './koshCryptoBackup'
 import { getOnboardingState, restoreOnboardingState, type OnboardingState } from './onboardingState'
@@ -162,23 +163,16 @@ export async function buildVaultBackup(): Promise<VaultBackup> {
 }
 
 /**
- * Builds a backup and triggers a browser download. With a PIN the file is a
- * sealed `.kosh` envelope (kosh-backup-YYYY-MM-DD.kosh); without one (no PIN
- * has been set up) it falls back to the legacy plain `.json` snapshot.
+ * Builds a backup sealed with a user-entered passphrase (PBKDF2-SHA-256 + AES-256-GCM, see koshCryptoBackup) and
+ * downloads it as kosh-backup-YYYY-MM-DD.kosh. Household tables only: `paired_vaults` / `issued_pairings` are never
+ * included. Returns the file so the caller can offer the mobile share sheet too.
  */
-export async function exportVaultBackup(pin?: string): Promise<void> {
+export async function exportVaultBackup(passphrase: string): Promise<File> {
   const backup = await buildVaultBackup()
   const dateStamp = backup.exportedAt.slice(0, 10) // YYYY-MM-DD
-  const file = pin
-    ? {
-        body: await encryptVaultToKosh(backup, pin, {
-          exportedAt: backup.exportedAt,
-          recordCount: countBackupRecords(backup),
-        }),
-        type: 'application/octet-stream', name: `kosh-backup-${dateStamp}.kosh` }
-    : { body: JSON.stringify(backup, null, 2), type: 'application/json', name: `kosh-backup-${dateStamp}.json` }
-  const url = URL.createObjectURL(new Blob([file.body], { type: file.type }))
-
+  const body = await encryptVaultToKosh(backup, passphrase, { exportedAt: backup.exportedAt, recordCount: countBackupRecords(backup) })
+  const file = new File([body], `kosh-backup-${dateStamp}.kosh`, { type: 'application/octet-stream' })
+  const url = URL.createObjectURL(file)
   try {
     const link = document.createElement('a')
     link.href = url
@@ -188,7 +182,19 @@ export async function exportVaultBackup(pin?: string): Promise<void> {
     link.remove()
     recordBackup()
   } finally {
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return file
+}
+
+/** Opens the OS share sheet with the backup file when the browser supports sharing files. */
+export async function shareBackupFile(file: File): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.canShare?.({ files: [file] })) return false
+  try {
+    await navigator.share({ files: [file], title: 'Kosh backup' })
+    return true
+  } catch {
+    return false // dismissed
   }
 }
 
@@ -279,10 +285,11 @@ export async function restoreVaultBackup(backup: VaultBackup): Promise<void> {
     attachments: record.attachments?.map((a) => base64ToBlob(a.base64, a.type)),
   }))
 
-  await db.transaction(
+  await untracked(() => db.transaction(
     'rw',
-    [db.documents, db.contacts, db.cadences, db.household_members, db.household_assets, db.household_records],
+    [db.documents, db.contacts, db.cadences, db.household_members, db.household_assets, db.household_records, db.deleted_tombstones],
     async () => {
+    await db.deleted_tombstones.clear()
     await db.documents.clear()
     await db.contacts.clear()
     await putRestoredDocuments(documents)
@@ -298,7 +305,7 @@ export async function restoreVaultBackup(backup: VaultBackup): Promise<void> {
     await db.household_assets.bulkAdd(householdAssets)
     await db.household_records.bulkAdd(householdRecords)
   },
-  )
+  ))
 
   // Backups without household data (or none to speak of) get it rebuilt from the documents just restored.
   await migrateLegacyDocumentsIfNeeded()

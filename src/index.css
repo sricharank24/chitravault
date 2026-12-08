@@ -85,8 +85,10 @@
  * utilities — e.g. `bg-vault-base`, `border-vault`, `text-accent-cyan`.
  */
 @theme {
-  --color-vault-base: #0a0c10; /* deep obsidian matte */
-  --color-vault-card: #12141a; /* carbon panel */
+  --color-vault-base: #07080b; /* deep obsidian matte */
+  --color-vault-card: #0d1017; /* carbon panel */
+  --color-gold: #e2b866; /* champagne accent */
+  --tracking-widest: 0.12em; /* tracked micro-labels */
   --color-vault: #2a2e39; /* razor slate 1px border */
   --color-accent-cyan: #06b6d4; /* tactical cyan / primary action */
   --color-accent-cyan-bright: #22d3ee; /* tactical cyan, bright variant */
@@ -261,4 +263,59 @@ html {
   .animate-stamp-slam {
     animation: none;
   }
+}
+
+/* ---- Track A5: luxury vault surfaces -------------------------------------------------- */
+html,
+body {
+  background-color: #07080b;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Page canvas: deep obsidian with a faint champagne glow at the top edge. */
+.bg-canvas {
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(226, 184, 102, 0.04) 0%, rgba(226, 184, 102, 0) 70%),
+    #07080b;
+}
+
+/* Primary cards: layered obsidian gradient with a specular top edge. Unlayered, so it wins over the utility layer. */
+.bg-vault-card,
+.card-obsidian {
+  background-image: linear-gradient(180deg, #141822 0%, #0d1017 100%);
+  border-top-color: rgba(255, 255, 255, 0.13);
+}
+
+.card-obsidian {
+  border: 1px solid #1f2430;
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 0.5rem;
+}
+
+/* Tracked uppercase micro-label. */
+@utility micro-label {
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* Brushed champagne-gold primary action. */
+.btn-gold {
+  background-image: linear-gradient(135deg, #f2d28b 0%, #c8963e 100%);
+  color: #08090d;
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(200, 150, 62, 0.18);
+}
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+/* Frosted glass dock. */
+.glass-dock {
+  background: rgba(13, 16, 23, 0.58);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
 }

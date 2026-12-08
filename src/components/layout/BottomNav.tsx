@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
   const tabs = lens === 'trusted' ? allTabs.filter((tab) => tab.id !== 'schedule') : allTabs;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 bg-vault-card/90 border-t border-vault backdrop-blur-md pb-safe print:hidden">
+    <nav className="fixed bottom-0 left-0 right-0 z-30 glass-dock pb-safe print:hidden">
       <div className="flex items-center justify-around max-w-md sm:max-w-lg mx-auto px-2 py-2">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -33,7 +33,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
                 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-xs font-medium transition',
                 tab.isDanger && !isActive && 'text-accent-crimson/80 font-semibold',
                 tab.isDanger && isActive && 'bg-accent-crimson/10 text-accent-crimson font-semibold',
-                !tab.isDanger && isActive && 'text-accent-cyan glow-cyan font-semibold',
+                !tab.isDanger && isActive && 'text-[#F2D28B] font-semibold',
                 !tab.isDanger && !isActive && 'text-gray-500 hover:text-gray-200'
               )}
             >

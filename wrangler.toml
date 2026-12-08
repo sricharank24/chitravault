@@ -13,6 +13,6 @@ compatibility_date = "2025-01-01"
 #   3. Redeploy. (Alternatively bind it in the dashboard: Pages > kosh > Settings > Bindings > KV namespace,
 #      variable name KOSH_SYNC_KV.)
 #
-# [[kv_namespaces]]
-# binding = "KOSH_SYNC_KV"
-# id = "21ca174e9b0848cb8546ab59382bd377"
+[[kv_namespaces]]
+binding = "KOSH_SYNC_KV"
+id = "21ca174e9b0848cb8546ab59382bd377"

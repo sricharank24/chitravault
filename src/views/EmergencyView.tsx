@@ -1,4 +1,11 @@
 import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db'
+import { Phone } from 'lucide-react'
+import { FeatureHintBanner } from '../components/common/FeatureHintBanner'
+import { OfflineEmergencyQrCard } from '../components/emergency/OfflineEmergencyQrCard'
+import { MASK, usePrivacyMask } from '../utils/privacyMode'
+import { toTelHref } from '../utils/phone'
 import { Check, ClipboardCopy, TriangleAlert } from 'lucide-react'
 import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLegacyDocuments, useLensAccess } from '../utils/personaLens'
 import { extractEmergencyData } from '../services/emergencySync'
@@ -14,7 +21,10 @@ export function EmergencyView() {
   const members = useHouseholdMembers()
   const records = useHouseholdRecords()
   const assets = useHouseholdAssets()
-  const { canWrite } = useLensAccess()
+  const { canWrite, isLocalSpace, lens } = useLensAccess()
+  const masked = usePrivacyMask()
+  // Contacts belong to this device's own household: never shown inside a paired vault or to the Trusted lens.
+  const contacts = useLiveQuery(() => db.contacts.toArray(), [])
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   if (documents === undefined || members === undefined || records === undefined || assets === undefined) return null
@@ -34,7 +44,92 @@ export function EmergencyView() {
     }
   }
 
+  const emergency = extractEmergencyData(members, records, assets)
+  const ownContacts = isLocalSpace && lens !== 'trusted' ? (contacts ?? []) : []
+  const dial = (phone: string, label: string) => (
+    <a key={`${label}-${phone}`} href={toTelHref(phone)} className="flex items-start gap-2 px-3 py-2.5 text-sm text-amber-300 touch-manipulation">
+      <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      <span className="shrink-0 whitespace-nowrap font-mono text-xs text-zinc-300">{phone}</span>
+    </a>
+  )
+  const heading = 'font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500'
+  const box = 'divide-y divide-vault overflow-hidden rounded border border-vault bg-vault-card'
+  const primary = emergency.vitals[0]
+  const qrParts = [
+    'KOSH EMERGENCY',
+    primary && `${primary.name}`,
+    primary?.bloodGroup && `Blood: ${primary.bloodGroup}`,
+    primary?.allergies && `Allergies: ${primary.allergies}`,
+    (primary?.iceName || primary?.icePhone) ? `ICE: ${[primary.iceName, primary.icePhone].filter(Boolean).join(' ')}` : ownContacts[0] && `ICE: ${ownContacts[0].name} ${ownContacts[0].phone}`,
+    emergency.health && `TPA: ${emergency.health.helplineText || emergency.health.tpaDesk || '-'}`,
+    emergency.health?.policyNumber && `Policy: ${emergency.health.policyNumber}`,
+  ].filter(Boolean) as string[]
+
   return (
+    <div className="space-y-4">
+    <FeatureHintBanner id="emergency_tab">Everything here works offline. Tap a number to call. Private records are never shown to Co-Owners or on the QR.</FeatureHintBanner>
+    <section className="space-y-2" aria-label="Household emergency summary">
+      <h2 className={heading}>Family medical &amp; ICE</h2>
+      <div className={box}>
+        {emergency.vitals.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">No members yet.</p>}
+        {emergency.vitals.map((v) => {
+          const note = v.notes.join(' / ')
+          return (
+            <div key={v.memberId} className="space-y-1 px-3 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 break-words text-sm font-semibold text-zinc-100">{v.name} <span className="font-mono text-[10px] uppercase text-zinc-500">{v.relationship}</span></p>
+                <span className="shrink-0 rounded bg-red-950/60 px-2 py-0.5 font-mono text-sm font-bold text-red-400">{v.bloodGroup ?? '—'}</span>
+              </div>
+              <p className="break-words text-xs text-zinc-300">Allergies: {v.allergies || (note ? 'see notes' : 'not recorded')}</p>
+              {note && <p className="break-words text-xs text-zinc-400">{note}</p>}
+              {v.icePhone ? dial(v.icePhone, `ICE: ${v.iceName || 'Emergency contact'}`) : null}
+            </div>
+          )
+        })}
+        {ownContacts.filter((c) => c.phone).map((c) => dial(c.phone, `ICE: ${c.relationship ? `${c.name} · ${c.relationship}` : c.name}`))}
+      </div>
+
+      <h2 className={heading}>Health insurance &amp; TPA</h2>
+      <div className={box}>
+        {emergency.healthAll.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">No health policy on file.</p>}
+        {emergency.healthAll.map((h) => (
+          <div key={h.recordId} className="px-3 py-2.5">
+            <p className="break-words text-sm font-semibold text-zinc-100">{h.insurer}</p>
+            <p className="break-words font-mono text-xs text-zinc-400">Policy: {h.policyNumber || '—'}{h.tpaDesk ? ` · TPA: ${h.tpaDesk}` : ''}</p>
+            {h.coveredNames.length > 0 && <p className="break-words text-xs text-zinc-500">Covers: {h.coveredNames.join(', ')}</p>}
+            {h.helplines.length > 0 ? h.helplines.map((n) => dial(n, '24x7 TPA / Claim helpline')) : h.helplineText && <p className="font-mono text-xs text-zinc-300">Helpline: {h.helplineText}</p>}
+          </div>
+        ))}
+      </div>
+
+      <h2 className={heading}>Term life</h2>
+      <div className={box}>
+        {emergency.life.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">No term life policy on file.</p>}
+        {emergency.life.map((l) => (
+          <div key={l.recordId} className="px-3 py-2.5">
+            <p className="break-words text-sm font-semibold text-zinc-100">{l.insurer}</p>
+            <p className="break-words font-mono text-xs text-zinc-400">Policy: {l.policyNumber || '—'} · Sum assured: {l.sumAssured ? (masked ? MASK : `₹${Number(l.sumAssured).toLocaleString('en-IN')}`) : '—'}</p>
+            {l.helplines.length > 0 ? l.helplines.map((n) => dial(n, 'Claim helpline')) : l.helplineText && <p className="font-mono text-xs text-zinc-300">Claims: {l.helplineText}</p>}
+          </div>
+        ))}
+      </div>
+
+      <h2 className={heading}>Vehicle RSA</h2>
+      <div className={box}>
+        {emergency.rsa.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">No vehicle insurance on file.</p>}
+        {emergency.rsa.map((r) => (
+          <div key={r.recordId} className="px-3 py-2.5">
+            <p className="break-words text-sm font-semibold text-zinc-100">{r.vehicleName}{r.vehicleReg ? ` · ${r.vehicleReg}` : ''}</p>
+            <p className="break-words font-mono text-xs text-zinc-400">{r.insurer} · Policy: {r.policyNumber || '—'}</p>
+            {r.helplines.length > 0 ? r.helplines.map((n) => dial(n, '24x7 RSA helpline')) : r.helplineText && <p className="font-mono text-xs text-zinc-300">RSA: {r.helplineText}</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <OfflineEmergencyQrCard text={qrParts.join('\n')} />
+
     <section className="relative flex flex-col gap-3 overflow-hidden rounded-lg border border-rose-500/40 bg-zinc-950 p-3 pl-4">
       <div className="absolute inset-y-0 left-0 w-1 bg-rose-500" />
       <div>
@@ -77,5 +172,6 @@ export function EmergencyView() {
         after pasting.
       </p>
     </section>
+    </div>
   )
 }

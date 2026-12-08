@@ -10,6 +10,13 @@ import { LockScreen } from './components/LockScreen';
 import { ReloadPrompt } from './components/ReloadPrompt';
 import { useAuthSession } from './utils/useAuthSession';
 import { WelcomeModal } from './components/onboarding/WelcomeModal';
+import { IntentFork } from './components/onboarding/IntentFork';
+import { LinkModal } from './components/settings/SharePairPanel';
+import { isPinConfigured } from './utils/auth';
+import { markIntentDone, useIntentDone, useWelcomeTourVisible } from './utils/welcomeTour';
+import { NAVIGATE_HOUSEHOLD_EVENT } from './utils/pairingFlow';
+import { startAutoSync } from './utils/autoSync';
+import './utils/changeTracking';
 import { BootSequence } from './components/common/BootSequence';
 import { RadarView } from './views/RadarView';
 import { SettingsView } from './views/SettingsView';
@@ -20,7 +27,6 @@ import { installBackNavigation, useBackLayer } from './utils/backNavigation';
 import { useLegacyDocuments, useLensAccess } from './utils/personaLens';
 import { ContinuityView } from './views/ContinuityView';
 import {
-  useOnboardingState,
   completeItem,
   type OnboardingItem,
   type OnboardingStageId,
@@ -34,22 +40,39 @@ export const App: React.FC = () => {
     migrateLegacyDocumentsIfNeeded().catch((error) => console.error('[KOSH] Household migration failed', error));
   }, []);
 
-  // Ask the browser to exempt the vault's IndexedDB from automatic eviction under storage pressure.
-  useEffect(() => {
-    if (navigator.storage && navigator.storage.persist) {
-      navigator.storage.persist().then((persistent) => {
-        console.log(`[KOSH Storage] Persistent mode: ${persistent ? 'GRANTED' : 'DEFAULT'}`);
-      });
-    }
-  }, []);
   const auth = useAuthSession();
   const { lens, canExport, isLocalSpace } = useLensAccess();
   // The legacy document vault is this device's own, unflagged data: never shown in a paired vault or to Trusted.
   const legacyAllowed = isLocalSpace && lens !== 'trusted';
   const [setupSkipped, setSetupSkipped] = useState(false);
   const isLocked = !auth.isAuthenticated && !(setupSkipped && !auth.hasPin);
+
+  // Anyone who already had a PIN before the intent screen existed is not a first-launch user.
+  useEffect(() => {
+    if (isPinConfigured()) markIntentDone();
+  }, []);
+  const intentDone = useIntentDone();
+  const welcomeVisible = useWelcomeTourVisible();
+  const [linkOpen, setLinkOpen] = useState(false);
+
+  // On vault unlock: ask the browser not to evict our storage, and keep paired vaults in sync in the background.
+  useEffect(() => {
+    if (isLocked) return;
+    void navigator.storage?.persist?.();
+    return startAutoSync();
+  }, [isLocked]);
   const [activeTab, setActiveTab] = useState<TabType>('vault');
   const [showSettings, setShowSettings] = useState(false);
+  // After pairing, land on the (populated) Household screen.
+  useEffect(() => {
+    const go = () => {
+      setShowSettings(false);
+      setLegacyOpen(false);
+      setActiveTab('vault');
+    };
+    window.addEventListener(NAVIGATE_HOUSEHOLD_EVENT, go);
+    return () => window.removeEventListener(NAVIGATE_HOUSEHOLD_EVENT, go);
+  }, []);
   // Trusted has no Schedule tab; if the lens switches while it is open, land on Household (Vault).
   if (lens === 'trusted' && activeTab === 'schedule') setActiveTab('vault');
   /** The Household tab shows the household model; this opens the older flat document vault instead. */
@@ -66,7 +89,6 @@ export const App: React.FC = () => {
     itemId: string;
   } | null>(null);
 
-  const onboarding = useOnboardingState();
   const documents = useLegacyDocuments() ?? [];
 
   const openDocument = (doc: VaultDocument) => {
@@ -113,7 +135,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-vault-base text-[#F3F4F6] font-sans pb-24 print:bg-white print:pb-0">
+    <div className="min-h-screen bg-canvas text-[#F3F4F6] font-sans pb-24 print:bg-white print:pb-0">
       {isLocked && (
         <LockScreen
           hasPin={auth.hasPin}
@@ -127,12 +149,22 @@ export const App: React.FC = () => {
 
       {isBooting && <BootSequence onComplete={() => setIsBooting(false)} />}
 
-      {!onboarding.hasSeenWelcome && <WelcomeModal />}
+      {!isLocked && !intentDone && !linkOpen && (
+        <IntentFork
+          onOwn={markIntentDone}
+          onLink={() => {
+            markIntentDone();
+            setLinkOpen(true);
+          }}
+        />
+      )}
+      {!isLocked && intentDone && !linkOpen && welcomeVisible && <WelcomeModal />}
+      {!isLocked && linkOpen && <LinkModal onClose={() => setLinkOpen(false)} />}
 
       {/* Mobile-First Container */}
       <div
         inert={isLocked}
-        className="w-full max-w-md sm:max-w-lg mx-auto min-h-screen flex flex-col overflow-x-hidden bg-vault-base shadow-2xl print:min-h-0 print:bg-white print:shadow-none"
+        className="w-full max-w-md sm:max-w-lg mx-auto min-h-screen flex flex-col overflow-x-hidden shadow-2xl print:min-h-0 print:bg-white print:shadow-none"
       >
         <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
 

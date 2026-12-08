@@ -178,6 +178,14 @@ export interface SyncPayload {
   members: (HouseholdMember | SyncMemberRef)[]
   assets: (HouseholdAsset | SyncAssetRef)[]
   records: SyncRecord[]
+  /** Ids deleted by the sender (Track E5). Only `co_owner` envelopes carry them. */
+  deletedIds?: DeletedIds
+}
+
+export interface DeletedIds {
+  members: string[]
+  assets: string[]
+  records: string[]
 }
 
 /** The only data an envelope can be built from. Deliberately has no slot for `db.documents` or recovery secrets. */
@@ -186,6 +194,7 @@ export interface SyncSource {
   members: HouseholdMember[]
   assets: HouseholdAsset[]
   records: HouseholdRecord[]
+  deletedIds?: DeletedIds
 }
 
 export interface EncryptedEnvelope {
@@ -209,6 +218,8 @@ function toSyncRecord(record: HouseholdRecord): SyncRecord {
 
 /** Pure selection step: which of this device's data a given role may receive. Private records are dropped first, for every role. */
 export function selectForRole(role: SyncRole, source: SyncSource, now: Date = new Date()): SyncPayload {
+  // Sample rows (Track F4) are demo data and never leave the device.
+  source = { ...source, members: source.members.filter((m) => !m.isSample), assets: source.assets.filter((a) => !a.isSample), records: source.records.filter((r) => !r.isSample) }
   const shareable = source.records.filter((r) => !isPrivateRecord(r))
   const records = (role === 'co_owner' ? shareable : shareable.filter(isSharedWithTrusted)).map(toSyncRecord)
 
@@ -227,7 +238,8 @@ export function selectForRole(role: SyncRole, source: SyncSource, now: Date = ne
     members = source.members.filter((m) => owners.has(m.id)).map(({ id, name, role: memberRole }) => ({ id, name, role: memberRole }))
     assets = source.assets.filter((a) => owners.has(a.id)).map(({ id, name, type }) => ({ id, name, type }))
   }
-  return { schema: 1, vaultId: source.vaultId, role, generatedAt: now.toISOString(), members, assets, records }
+  const deletedIds = role === 'co_owner' ? (source.deletedIds ?? { members: [], assets: [], records: [] }) : undefined
+  return { schema: 1, vaultId: source.vaultId, role, generatedAt: now.toISOString(), members, assets, records, ...(deletedIds ? { deletedIds } : {}) }
 }
 
 /** Bound into the GCM tag, so editing `version`, `role` or `timestamp` on an envelope makes it fail to open. */
@@ -271,6 +283,11 @@ function validatePayload(value: unknown, envelope: EncryptedEnvelope): SyncPaylo
     // Defence in depth: a conforming sender never emits these, so a peer that does is buggy or hostile.
     if (isPrivateRecord(r as unknown as HouseholdRecord)) throw new EnvelopeError('Payload contains a private record.')
     if (envelope.role === 'trusted_viewer' && r.shareWithTrusted !== true) throw new EnvelopeError('Payload contains a record not shared with Trusted.')
+  }
+  const d = value.deletedIds
+  if (d !== undefined) {
+    const ok = (x: unknown) => Array.isArray(x) && x.every((i) => typeof i === 'string')
+    if (!isObject(d) || !ok(d.members) || !ok(d.assets) || !ok(d.records)) throw new EnvelopeError('Payload deletions are malformed.')
   }
   return value as unknown as SyncPayload
 }

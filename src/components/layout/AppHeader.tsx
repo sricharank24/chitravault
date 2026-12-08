@@ -1,13 +1,9 @@
 import React from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Eye, EyeOff, Lock, RefreshCw, Settings } from 'lucide-react';
-import { db } from '../../db';
-import { useBackupHealth } from '../../utils/backupHealth';
 import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
 import { LENS_OPTIONS, setPersonaLens, useLensAccess } from '../../utils/personaLens';
 import { runSync, useSyncState, useSyncTargets } from '../../utils/syncStatus';
 import { LOCAL_SPACE, ROLE_NAME, setActiveSpaceId, usePairedVaults } from '../../utils/vaultSpace';
-import { useVaultExport } from '../settings/useVaultExport';
 
 interface AppHeaderProps {
   onLockClick?: () => void;
@@ -15,19 +11,14 @@ interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsClick }) => {
-  const { isStale, daysSince } = useBackupHealth();
-  // Anything worth backing up: records in either the household model or the older document store.
-  const { lens, space, isLocalSpace, canExport } = useLensAccess();
+  const { lens, space, isLocalSpace } = useLensAccess();
   const pairedVaults = usePairedVaults() ?? [];
   const { hasTargets } = useSyncTargets();
   const sync = useSyncState();
-  // Only this device's own household counts: the stale-backup banner is about the owner's backup.
-  const hasRecords = (useLiveQuery(async () => (await db.documents.count()) + (await db.household_records.filter((r) => !r.sourceVaultId).count()), [], 0) ?? 0) > 0;
   const masked = usePrivacyMask();
-  const { requestExport, dialog, isExporting } = useVaultExport();
 
   return (
-    <header className="sticky top-0 z-30 flex flex-col gap-1.5 px-4 py-2 bg-vault-base border-b border-vault text-gray-100 print:hidden">
+    <header className="sticky top-0 z-30 flex flex-col gap-1.5 px-4 py-2 bg-vault-base/85 backdrop-blur-xl border-b border-vault text-gray-100 print:hidden">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="text-lg font-bold tracking-widest text-accent-cyan-bright glow-cyan">KOSH</span>
@@ -127,18 +118,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         );
       })()}
 
-      {isStale && hasRecords && canExport && (
-        <button
-          type="button"
-          onClick={requestExport}
-          disabled={isExporting}
-          className="w-full min-h-9 rounded border border-amber-500 bg-amber-950/40 px-2 py-1.5 text-center font-mono text-[11px] font-bold tracking-wide text-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.25)] active:bg-amber-950/70 disabled:opacity-60 touch-manipulation"
-        >
-          {isExporting ? '[ EXPORTING… ]' : `[ ⚠️ BACKUP STALE: ${daysSince}D // EXPORT NOW ]`}
-        </button>
-      )}
-
-      {dialog}
     </header>
   );
 };

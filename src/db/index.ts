@@ -89,6 +89,7 @@ export interface VaultDocument {
 
 export interface Contact {
   id: number
+  isSample?: boolean
   name: string
   relationship: string
   phone: string
@@ -240,7 +241,15 @@ export interface IssuedPairing {
   lastSyncedAt?: number
 }
 
+/** Local log of rows this device deleted, so deletions can travel in sync envelopes. Pruned after 90 days. */
+export interface DeletedTombstone {
+  id: string
+  table: 'household_members' | 'household_assets' | 'household_records'
+  deletedAt: number
+}
+
 class ChitravaultDB extends Dexie {
+  deleted_tombstones!: EntityTable<DeletedTombstone, 'id'>
   documents!: EntityTable<VaultDocument, 'id'>
   contacts!: EntityTable<Contact, 'id'>
   cadences!: EntityTable<Cadence, 'id'>
@@ -324,6 +333,20 @@ class ChitravaultDB extends Dexie {
       household_records: 'id, ownerId, category',
       paired_vaults: 'vaultId',
       issued_pairings: 'pairingId',
+    })
+
+    // v7 (Track E5): deletion tombstones. Additive.
+    this.version(7).stores({
+      documents:
+        '++id, title, category, documentNumber, issuedDate, expiryDate, isImportantForEmergency, recordType, createdAt, updatedAt',
+      contacts: '++id, name, relationship, phone, email, createdAt, updatedAt',
+      cadences: '++id, category, nextDueDate',
+      household_members: 'id',
+      household_assets: 'id',
+      household_records: 'id, ownerId, category',
+      paired_vaults: 'vaultId',
+      issued_pairings: 'pairingId',
+      deleted_tombstones: 'id, deletedAt',
     })
   }
 }

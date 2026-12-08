@@ -36,6 +36,9 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
   const [role, setRole] = useState<MemberRole>(member?.role ?? 'child');
   const [dob, setDob] = useState(member?.dob ?? '');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup | ''>(member?.bloodGroup ?? '');
+  const [allergies, setAllergies] = useState(member?.allergies ?? '');
+  const [iceName, setIceName] = useState(member?.iceName ?? '');
+  const [icePhone, setIcePhone] = useState(member?.icePhone ?? '');
   const [assetType, setAssetType] = useState<AssetType>(asset?.type ?? 'vehicle');
   const [identifier, setIdentifier] = useState(asset?.identifier ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +82,10 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
           dob: dob || undefined,
           bloodGroup: bloodGroup || undefined,
           isPrimary: member?.isPrimary,
+          isSample: member?.isSample,
+          allergies: allergies.trim() || undefined,
+          iceName: iceName.trim() || undefined,
+          icePhone: icePhone.trim() || undefined,
           sourceVaultId: member ? member.sourceVaultId : sourceVaultIdOf(space),
           createdAt: member?.createdAt ?? now,
           updatedAt: now,
@@ -181,6 +188,20 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
                     </option>
                   ))}
                 </select>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="entity-allergies" className={labelClass}>Allergies</label>
+              <input id="entity-allergies" value={allergies} onChange={(e) => setAllergies(e.target.value)} className={inputClass} placeholder="e.g. Penicillin, peanuts" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="entity-ice-name" className={labelClass}>Emergency contact</label>
+                <input id="entity-ice-name" value={iceName} onChange={(e) => setIceName(e.target.value)} className={inputClass} placeholder="Name" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="entity-ice-phone" className={labelClass}>Contact phone</label>
+                <input id="entity-ice-phone" type="tel" inputMode="tel" value={icePhone} onChange={(e) => setIcePhone(e.target.value)} className={inputClass} placeholder="Phone" />
               </div>
             </div>
             <p className="font-mono text-[10px] text-zinc-500">Date of birth sets the life stage (minor / adult), which decides which shields apply.</p>
