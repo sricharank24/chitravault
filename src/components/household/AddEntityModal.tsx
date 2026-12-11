@@ -19,7 +19,7 @@ const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 
 const ROLES: MemberRole[] = ['self', 'spouse', 'child', 'parent'];
 
 const inputClass =
-  'w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none';
+  'w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-[#D4AF37] focus:outline-none';
 const labelClass = 'text-xs font-medium text-zinc-400';
 
 /** Creates (or edits) a household member or a vehicle / property, then hands back its id so the caller can select it. */
@@ -41,6 +41,9 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
   const [icePhone, setIcePhone] = useState(member?.icePhone ?? '');
   const [assetType, setAssetType] = useState<AssetType>(asset?.type ?? 'vehicle');
   const [identifier, setIdentifier] = useState(asset?.identifier ?? '');
+  // Owned vs rented: a name like "Harsha arcade - rent" selects Rented until the user picks one themselves.
+  const [tenure, setTenure] = useState<'owned' | 'rented'>(asset?.tenure ?? (/rent/i.test(asset?.name ?? '') ? 'rented' : 'owned'));
+  const [tenureTouched, setTenureTouched] = useState(Boolean(asset?.tenure));
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Delete flow: null = not asked yet; a number = confirming, with that many records owned.
@@ -98,6 +101,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
           type: assetType,
           name: name.trim(),
           identifier: identifier.trim() || undefined,
+          tenure: assetType === 'property' ? tenure : undefined,
           sourceVaultId: asset ? asset.sourceVaultId : sourceVaultIdOf(space),
           createdAt: asset?.createdAt ?? now,
           updatedAt: now,
@@ -125,7 +129,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
         className="flex max-h-[90vh] w-full max-w-md flex-col gap-3 overflow-y-auto border-t border-zinc-800 bg-zinc-950 p-4 pb-safe sm:rounded-lg sm:border"
       >
         <div className="flex items-center justify-between">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">
+          <h3 className="font-mono text-xs font-bold uppercase tracking-widest text-[#D4AF37]">
             {isEditing ? 'Edit' : 'Add'} {type === 'member' ? 'Member' : 'Asset'}
           </h3>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2.5 text-zinc-400 active:bg-zinc-800 touch-manipulation">
@@ -147,7 +151,10 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
             id="entity-name"
             autoFocus
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (type === 'asset' && !tenureTouched) setTenure(/rent/i.test(e.target.value) ? 'rented' : 'owned');
+            }}
             className={inputClass}
             placeholder={type === 'member' ? 'Full name' : 'e.g. Honda City, 2BHK Whitefield'}
           />
@@ -221,6 +228,28 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
                 </option>
               </select>
             </div>
+            {assetType === 'property' && (
+              <div className="flex flex-col gap-1">
+                <span className={labelClass}>Ownership</span>
+                <div role="radiogroup" aria-label="Ownership" className="grid grid-cols-2 gap-2">
+                  {(['owned', 'rented'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="radio"
+                      aria-checked={tenure === t}
+                      onClick={() => {
+                        setTenure(t);
+                        setTenureTouched(true);
+                      }}
+                      className={`h-11 rounded-lg border text-xs font-bold uppercase tracking-[0.12em] touch-manipulation ${tenure === t ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-white/[0.08] bg-[#11141B] text-slate-400'}`}
+                    >
+                      {t === 'owned' ? 'Owned' : 'Rented'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <label htmlFor="entity-identifier" className={labelClass}>
                 {assetType === 'vehicle' ? 'Registration Number' : 'PID / SAS Number'}

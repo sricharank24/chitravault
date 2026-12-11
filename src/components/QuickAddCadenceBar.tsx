@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { db } from '../db'
+import { sourceVaultIdOf, useVaultSpace } from '../utils/vaultSpace'
 import { todayIso } from '../utils/cadenceDates'
 import { ActionButton } from './ui/ActionButton'
 import { FlowToggle } from './ui/FlowToggle'
@@ -29,6 +30,8 @@ export function QuickAddCadenceBar() {
   const [amount, setAmount] = useState('')
   const [flowType, setFlowType] = useState<FlowType>('outgo')
   const [isSaving, setIsSaving] = useState(false)
+  const [keepPrivate, setKeepPrivate] = useState(false)
+  const space = useVaultSpace()
 
   const reset = () => {
     setTitle('')
@@ -36,6 +39,7 @@ export function QuickAddCadenceBar() {
     setFrequencyMonths(0)
     setAmount('')
     setFlowType('outgo')
+    setKeepPrivate(false)
     setIsExpanded(false)
   }
 
@@ -53,6 +57,9 @@ export function QuickAddCadenceBar() {
         amount: amount.trim() ? Number(amount) : undefined,
         flowType: amount.trim() ? flowType : undefined,
         history: [],
+        // Created inside a paired vault it belongs to that vault's shared schedule; Private keeps it on this device.
+        sourceVaultId: sourceVaultIdOf(space),
+        isPrivate: keepPrivate || undefined,
       })
       reset()
     } finally {
@@ -130,6 +137,10 @@ export function QuickAddCadenceBar() {
         className={inputClass}
       />
       <FlowToggle value={flowType} onChange={setFlowType} disabled={!amount.trim()} />
+      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={keepPrivate} onChange={(e) => setKeepPrivate(e.target.checked)} className="h-4 w-4 accent-[#D4AF37]" />
+        Keep private (this device only)
+      </label>
 
       <div className="flex gap-2">
         <ActionButton

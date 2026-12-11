@@ -31,7 +31,7 @@ interface RecordFormProps {
 }
 
 const inputClass =
-  'w-full rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-accent-cyan focus:outline-none focus:ring-1 focus:ring-accent-cyan'
+  'w-full rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]'
 const labelClass = 'text-sm font-medium text-gray-400'
 
 /**
@@ -245,7 +245,7 @@ export function RecordForm({ kind: kindProp, documentId, initialValues, onSaved,
             type="checkbox"
             checked={value === 'true'}
             onChange={(e) => setValue(field.key, e.target.checked ? 'true' : '')}
-            className="h-4 w-4 rounded-none border-vault bg-[#0D0F14] text-accent-cyan focus:ring-accent-cyan"
+            className="h-4 w-4 rounded-none border-vault bg-[#0D0F14] text-accent-cyan focus:ring-[#D4AF37]"
           />
           {field.label}
         </label>

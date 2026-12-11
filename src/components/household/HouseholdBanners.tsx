@@ -60,7 +60,7 @@ export function QuickStartCard({ onBloodGroup, onAddId, onAddHealth }: QuickStar
   return (
     <section className="space-y-3 card-obsidian p-3" aria-label="Quick Start">
       <div className="flex items-center justify-between">
-        <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-cyan-300">Quick Start</h2>
+        <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">Quick Start</h2>
         <button type="button" aria-label="Dismiss Quick Start" onClick={() => (set(QS_KEY, '1'), setHidden(true))} className="-m-1 rounded p-2 text-zinc-500 touch-manipulation">
           <X className="h-4 w-4" />
         </button>

@@ -11,7 +11,7 @@ export function IntentFork({ onOwn, onLink }: { onOwn: () => void; onLink: () =>
           <p className="mt-1 text-sm text-zinc-400">You can do the other one later in Settings.</p>
         </div>
         <button type="button" onClick={onOwn} className={card}>
-          <span className="flex items-center gap-2 text-base font-bold text-cyan-300"><ShieldPlus className="h-5 w-5" /> Start My Own Family Vault</span>
+          <span className="flex items-center gap-2 text-base font-bold text-[#D4AF37]"><ShieldPlus className="h-5 w-5" /> Start My Own Family Vault</span>
           <span className="text-sm text-zinc-400">Create a private, offline vault for my own family IDs, insurance, and emergency contacts.</span>
         </button>
         <button type="button" onClick={onLink} className={card}>

@@ -11,7 +11,7 @@ import { generateMnemonic } from '../utils/mnemonic'
 import { generateVaultQR, restoreVaultFromQR, VaultBackupError } from '../utils/vaultBackup'
 
 const inputClass =
-  'rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-accent-cyan focus:outline-none focus:ring-1 focus:ring-accent-cyan'
+  'rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]'
 const labelClass = 'text-xs font-medium text-gray-400'
 
 function callHref(phone: string) {

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookUser, CalendarPlus, Car, Coins, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
+import { Banknote, BookUser, CalendarPlus, Car, Coins, Home, Wrench, Check, Loader2, Phone, Copy, Download, ExternalLink, FileText, Fingerprint, IdCard, Landmark, Pencil, ShieldCheck, Trash2, TrendingUp, X } from 'lucide-react';
 import { db } from '../../db';
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord, NomineeStatus } from '../../types/household';
 import { AttachmentField } from '../attachments/AttachmentField';
@@ -33,7 +33,7 @@ interface RecordDrawerProps {
   onClose: () => void;
 }
 
-type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'bank_account' | 'insurance' | 'bullion' | 'generic';
+type Variant = 'aadhaar' | 'pan' | 'passport' | 'voter_id' | 'demat' | 'rc' | 'bank_account' | 'insurance' | 'bullion' | 'deed' | 'rental' | 'appliance' | 'loan' | 'generic';
 
 /** Document types whose card photo is read on-device to fill in fields. */
 type ScanKind = 'aadhaar' | 'pan' | 'rc';
@@ -47,6 +47,10 @@ function variantOf(subType: string): Variant {
   if (subType === 'aadhaar' || subType === 'pan' || subType === 'passport' || subType === 'voter_id' || subType === 'demat' || subType === 'rc') return subType;
   if (subType === 'savings_account') return 'bank_account';
   if (subType === 'bullion') return 'bullion';
+  if (subType === 'sale_deed' || subType === 'e_khata') return 'deed';
+  if (subType === 'rental_agreement') return 'rental';
+  if (subType === 'appliance_invoice') return 'appliance';
+  if (subType === 'asset_loan') return 'loan';
   return INSURANCE_SUBTYPES.includes(subType) ? 'insurance' : 'generic';
 }
 
@@ -73,16 +77,20 @@ interface VariantStyle {
 }
 
 const STYLES: Record<Variant, VariantStyle> = {
-  aadhaar: { edge: 'border-l-amber-500', icon: 'text-amber-400 bg-amber-500/10', tag: 'text-amber-400', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'btn-gold' },
-  pan: { edge: 'border-l-cyan-400', icon: 'text-cyan-400 bg-cyan-500/10', tag: 'text-cyan-400', tagText: 'PAN Card', Icon: IdCard, button: 'btn-gold' },
-  passport: { edge: 'border-l-yellow-400', icon: 'text-yellow-400 bg-yellow-500/10', tag: 'text-yellow-400', tagText: 'Passport', Icon: BookUser, button: 'btn-gold' },
-  voter_id: { edge: 'border-l-orange-400', icon: 'text-orange-400 bg-orange-500/10', tag: 'text-orange-400', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'btn-gold' },
-  demat: { edge: 'border-l-violet-400', icon: 'text-violet-400 bg-violet-500/10', tag: 'text-violet-400', tagText: 'Demat Account', Icon: TrendingUp, button: 'btn-gold' },
-  rc: { edge: 'border-l-sky-400', icon: 'text-sky-400 bg-sky-500/10', tag: 'text-sky-400', tagText: 'Vehicle RC', Icon: Car, button: 'btn-gold' },
-  bank_account: { edge: 'border-l-blue-400', icon: 'text-blue-400 bg-blue-500/10', tag: 'text-blue-400', tagText: 'Bank Account', Icon: Landmark, button: 'btn-gold' },
-  insurance: { edge: 'border-l-emerald-400', icon: 'text-emerald-400 bg-emerald-500/10', tag: 'text-emerald-400', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'btn-gold' },
-  bullion: { edge: 'border-l-yellow-500', icon: 'text-yellow-300 bg-yellow-500/10', tag: 'text-yellow-300', tagText: 'Gold & Silver Bullion', Icon: Coins, button: 'btn-gold' },
-  generic: { edge: 'border-l-zinc-500', icon: 'text-zinc-300 bg-zinc-500/10', tag: 'text-zinc-300', tagText: '', Icon: FileText, button: 'btn-gold' },
+  aadhaar: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'btn-gold' },
+  pan: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'PAN Card', Icon: IdCard, button: 'btn-gold' },
+  passport: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Passport', Icon: BookUser, button: 'btn-gold' },
+  voter_id: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'btn-gold' },
+  demat: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Demat Account', Icon: TrendingUp, button: 'btn-gold' },
+  rc: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Vehicle RC', Icon: Car, button: 'btn-gold' },
+  bank_account: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Bank Account', Icon: Landmark, button: 'btn-gold' },
+  insurance: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'btn-gold' },
+  bullion: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Gold & Silver Bullion', Icon: Coins, button: 'btn-gold' },
+  deed: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Property Deed', Icon: Landmark, button: 'btn-gold' },
+  rental: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Rental Agreement', Icon: Home, button: 'btn-gold' },
+  appliance: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Appliance & Invoice', Icon: Wrench, button: 'btn-gold' },
+  loan: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Asset Loan', Icon: Banknote, button: 'btn-gold' },
+  generic: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: '', Icon: FileText, button: 'btn-gold' },
 };
 
 const BANKS = [
@@ -94,7 +102,7 @@ const BANKS = [
 ];
 
 const input =
-  'h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-amber-500 focus:outline-none';
+  'h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none';
 const label = 'text-xs font-medium text-zinc-400';
 
 const digits = (value: string, max: number) => value.replace(/\D/g, '').slice(0, max);
@@ -180,6 +188,14 @@ function autoTitle(variant: Variant, subType: string, institution: string, owner
       return `${org ? `${org} ` : ''}Account${suffix}`;
     case 'bullion':
       return `Gold & Silver Bullion${suffix}`;
+    case 'deed':
+      return `${subTypeLabel(subType)}${suffix}`;
+    case 'rental':
+      return `Rental Agreement${suffix}`;
+    case 'appliance':
+      return `${org ? `${org} ` : ''}Appliance${suffix}`;
+    case 'loan':
+      return `${org ? `${org} ` : ''}Loan${suffix}`;
     case 'insurance':
       return `${org ? `${org} ` : ''}Insurance${suffix}`;
     default:
@@ -216,11 +232,11 @@ function ToggleSwitch({ label: text, checked, disabled, onChange }: { label: str
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`flex h-11 items-center justify-between gap-2 rounded-lg border px-3 touch-manipulation disabled:opacity-40 ${
-        checked ? 'border-cyan-400 bg-cyan-950/40 text-cyan-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+        checked ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
       }`}
     >
       <span className="font-mono text-xs font-bold">{text}</span>
-      <span className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'bg-cyan-400' : 'bg-zinc-700'}`} aria-hidden="true">
+      <span className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'bg-[#D4AF37]' : 'bg-zinc-700'}`} aria-hidden="true">
         <span className={`h-4 w-4 rounded-full bg-zinc-950 transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
     </button>
@@ -333,6 +349,31 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [purchaseDate, setPurchaseDate] = useState(details.purchase_date ?? '');
   const [invoiceAmount, setInvoiceAmount] = useState(digits(details.invoice_amount ?? '', 12));
   const [storageLocation, setStorageLocation] = useState(details.storage_location ?? '');
+  // Property deed / lease
+  const [sro, setSro] = useState(details.sro ?? '');
+  const [regDate, setRegDate] = useState(details.registration_date ?? '');
+  const [propNo, setPropNo] = useState(details.property_no ?? '');
+  const [regOwners, setRegOwners] = useState(details.registered_owners ?? '');
+  const [custody, setCustody] = useState(details.custody ?? '');
+  const [landlord, setLandlord] = useState(details.landlord ?? '');
+  const [monthlyRent, setMonthlyRent] = useState(digits(details.monthly_rent ?? '', 9));
+  const [deposit, setDeposit] = useState(digits(details.security_deposit ?? '', 9));
+  const [leaseStart, setLeaseStart] = useState(details.lease_start ?? '');
+  const [landlordPhone, setLandlordPhone] = useState(details.landlord_phone ?? '');
+  // Appliance
+  const [applianceName, setApplianceName] = useState(details.appliance_name ?? '');
+  const [brandModel, setBrandModel] = useState(details.brand_model ?? '');
+  const [warrantyExpiry, setWarrantyExpiry] = useState(details.warranty_expiry ?? '');
+  const [serviceHelpline, setServiceHelpline] = useState(details.service_helpline ?? '');
+  // Loan
+  const [loanType, setLoanType] = useState(details.loan_type ?? 'Home Loan');
+  const [sanctioned, setSanctioned] = useState(digits(details.sanctioned_amount ?? '', 11));
+  const [outstanding, setOutstanding] = useState(digits(details.outstanding_amount ?? '', 11));
+  const [emi, setEmi] = useState(digits(details.monthly_emi ?? '', 9));
+  const [autoDebitBank, setAutoDebitBank] = useState(details.auto_debit_bank ?? '');
+  const [loanStatus, setLoanStatus] = useState(details.loan_status ?? 'active_emi');
+  const [protectionPolicy, setProtectionPolicy] = useState(details.protection_policy ?? '');
+  const [protectionHelpline, setProtectionHelpline] = useState(details.protection_helpline ?? '');
   const [isPrivate, setIsPrivate] = useState(record ? isPrivateRecord(record) : false);
   const [shareTrusted, setShareTrusted] = useState(record ? isSharedWithTrusted(record) : false);
   const { canWrite, space } = useLensAccess();
@@ -552,6 +593,49 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
         saved.expiryDate = expiry || undefined;
         setDetail('chassis_number', chassis);
         setDetail('fuel_type', fuel);
+      } else if (variant === 'deed') {
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        saved.expiryDate = undefined; // a deed does not expire
+        saved.nomineeStatus = undefined;
+        saved.institutionOrIssuer = sro.trim() || undefined;
+        setDetail('sro', sro);
+        setDetail('registration_date', regDate);
+        setDetail('property_no', propNo);
+        setDetail('registered_owners', regOwners);
+        setDetail('custody', custody);
+      } else if (variant === 'rental') {
+        saved.institutionOrIssuer = landlord.trim() || undefined;
+        saved.expiryDate = expiry || undefined; // lease end / renewal shows on the Schedule
+        saved.nomineeStatus = undefined;
+        setDetail('landlord', landlord);
+        setDetail('monthly_rent', monthlyRent);
+        setDetail('security_deposit', deposit);
+        setDetail('lease_start', leaseStart);
+        setDetail('landlord_phone', landlordPhone);
+      } else if (variant === 'appliance') {
+        saved.institutionOrIssuer = brandModel.trim() ? brandModel.trim().split(/\s+/)[0] : undefined;
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        saved.expiryDate = undefined; // warranty is informational: it never raises an overdue alert
+        saved.nomineeStatus = undefined;
+        setDetail('appliance_name', applianceName);
+        setDetail('brand_model', brandModel);
+        setDetail('purchase_date', purchaseDate);
+        setDetail('warranty_expiry', warrantyExpiry);
+        setDetail('service_helpline', serviceHelpline);
+      } else if (variant === 'loan') {
+        saved.institutionOrIssuer = institution.trim() || undefined;
+        saved.accountOrPolicyNumber = number.trim() || undefined;
+        saved.expiryDate = undefined;
+        saved.nomineeStatus = undefined;
+        setDetail('loan_type', loanType);
+        setDetail('sanctioned_amount', sanctioned);
+        setDetail('outstanding_amount', outstanding);
+        setDetail('monthly_emi', emi);
+        setDetail('auto_debit_bank', autoDebitBank);
+        setDetail('loan_status', loanStatus);
+        setDetail('custody', custody);
+        setDetail('protection_policy', protectionPolicy);
+        setDetail('protection_helpline', protectionHelpline);
       } else if (variant === 'bullion') {
         saved.institutionOrIssuer = institution.trim() || undefined;
         saved.accountOrPolicyNumber = number.trim() || undefined;
@@ -611,7 +695,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       const originalAuto = record
         ? autoTitle(variantOf(record.subType), record.subType, record.institutionOrIssuer ?? '', ownerNameOf(record.ownerId))
         : '';
-      const generated = autoTitle(variant, subType, saved.institutionOrIssuer ?? '', ownerName);
+      const generated = variant === 'appliance' && applianceName.trim() ? `${applianceName.trim()}${ownerName ? ` - ${ownerName}` : ''}` : autoTitle(variant, subType, saved.institutionOrIssuer ?? '', ownerName);
       saved.title =
         variant === 'generic' && title.trim()
           ? title.trim()
@@ -953,6 +1037,134 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                     {nomineeField}
                   </>
                 );
+              case 'deed':
+                return (
+                  <>
+                    <Field id="rd-number" text="Registration / Document No.">
+                      <input id="rd-number" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} className={`${input} font-mono`} placeholder="e.g. BMH-1-04321-2019-20" />
+                    </Field>
+                    <Field id="rd-sro" text="Sub-Registrar Office (SRO)">
+                      <input id="rd-sro" value={sro} onChange={(e) => setSro(e.target.value)} className={input} placeholder="e.g. Bommanahalli SRO, Bengaluru" />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-regdate" text="Registration Date">
+                        <input id="rd-regdate" type="date" value={regDate} onChange={(e) => setRegDate(e.target.value)} className={input} />
+                      </Field>
+                      <Field id="rd-propno" text="Flat / Survey / Khata / PID No.">
+                        <input id="rd-propno" value={propNo} onChange={(e) => setPropNo(e.target.value)} className={`${input} font-mono`} />
+                      </Field>
+                    </div>
+                    <Field id="rd-regowners" text="Registered Owner(s)">
+                      <input id="rd-regowners" value={regOwners} onChange={(e) => setRegOwners(e.target.value)} className={input} placeholder="Names as on the deed" />
+                    </Field>
+                    <Field id="rd-custody" text="Original Physical Custody">
+                      <input id="rd-custody" type="text" value={custody} onChange={(e) => setCustody(e.target.value)} className={input} placeholder="e.g., HDFC Bank Locker #42, Home Safe, With Lender" />
+                    </Field>
+                  </>
+                );
+              case 'rental':
+                return (
+                  <>
+                    <Field id="rd-landlord" text="Landlord Name">
+                      <input id="rd-landlord" value={landlord} onChange={(e) => setLandlord(e.target.value)} className={input} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-rent" text="Monthly Rent">
+                        <RupeeInput id="rd-rent" value={monthlyRent} onChange={(v) => setMonthlyRent(digits(v, 9))} />
+                      </Field>
+                      <Field id="rd-deposit" text="Security Deposit">
+                        <RupeeInput id="rd-deposit" value={deposit} onChange={(v) => setDeposit(digits(v, 9))} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-lease-start" text="Lease Start Date">
+                        <input id="rd-lease-start" type="date" value={leaseStart} onChange={(e) => setLeaseStart(e.target.value)} className={input} />
+                      </Field>
+                      <Field id="rd-expiry" text="Lease End / Renewal Date">
+                        <input id="rd-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <Field id="rd-landlord-phone" text="Landlord Phone">
+                      <input id="rd-landlord-phone" type="tel" inputMode="tel" value={landlordPhone} onChange={(e) => setLandlordPhone(e.target.value)} className={`${input} font-mono`} />
+                    </Field>
+                  </>
+                );
+              case 'appliance':
+                return (
+                  <>
+                    <Field id="rd-appliance" text="Appliance Name">
+                      <input id="rd-appliance" value={applianceName} onChange={(e) => setApplianceName(e.target.value)} className={input} placeholder="e.g. Refrigerator, Water Purifier" />
+                    </Field>
+                    <Field id="rd-brand" text="Brand & Model No.">
+                      <input id="rd-brand" value={brandModel} onChange={(e) => setBrandModel(e.target.value)} className={input} placeholder="e.g. LG GL-S292" />
+                    </Field>
+                    <Field id="rd-number" text="Serial No.">
+                      <input id="rd-number" autoCapitalize="characters" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value.toUpperCase())} className={`${input} font-mono`} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-purchase" text="Purchase Date">
+                        <input id="rd-purchase" type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={input} />
+                      </Field>
+                      <Field id="rd-warranty" text="Warranty Expiry (optional)">
+                        <input id="rd-warranty" type="date" value={warrantyExpiry} onChange={(e) => setWarrantyExpiry(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <Field id="rd-service" text="Service Helpline">
+                      <input id="rd-service" type="tel" inputMode="tel" value={serviceHelpline} onChange={(e) => setServiceHelpline(e.target.value)} className={`${input} font-mono`} placeholder="e.g. 1800 180 9999" />
+                    </Field>
+                    <p className="text-[11px] text-zinc-500">Add a photo or PDF of the invoice under Notes &amp; document photos below.</p>
+                  </>
+                );
+              case 'loan':
+                return (
+                  <>
+                    <Field id="rd-loan-type" text="Loan Type">
+                      <select id="rd-loan-type" value={loanType} onChange={(e) => setLoanType(e.target.value)} className={input}>
+                        {['Home Loan', 'Car / Auto Loan', 'Two-Wheeler Loan', 'Loan Against Property', 'Top-Up Loan'].map((t) => (
+                          <option key={t} value={t} className="bg-zinc-900">{t}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field id="rd-lender" text="Lender / Bank Name">
+                      <input id="rd-lender" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} placeholder="e.g. HDFC Bank" />
+                    </Field>
+                    <Field id="rd-number" text="Loan Account No.">
+                      <input id="rd-number" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} className={`${input} font-mono`} />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-sanctioned" text="Sanctioned Amount">
+                        <RupeeInput id="rd-sanctioned" value={sanctioned} onChange={(v) => setSanctioned(digits(v, 11))} />
+                      </Field>
+                      <Field id="rd-outstanding" text="Outstanding Amount">
+                        <RupeeInput id="rd-outstanding" value={outstanding} onChange={(v) => setOutstanding(digits(v, 11))} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field id="rd-emi" text="Monthly EMI">
+                        <RupeeInput id="rd-emi" value={emi} onChange={(v) => setEmi(digits(v, 9))} />
+                      </Field>
+                      <Field id="rd-autodebit" text="Auto-Debit Bank">
+                        <input id="rd-autodebit" value={autoDebitBank} onChange={(e) => setAutoDebitBank(e.target.value)} className={input} />
+                      </Field>
+                    </div>
+                    <Field id="rd-loan-status" text="Loan Status / NOC">
+                      <select id="rd-loan-status" value={loanStatus} onChange={(e) => setLoanStatus(e.target.value)} className={input}>
+                        <option value="active_emi" className="bg-zinc-900">Active EMI</option>
+                        <option value="closed_noc_pending" className="bg-zinc-900">Closed – NOC Pending</option>
+                        <option value="closed_noc_received" className="bg-zinc-900">Closed – NOC Received</option>
+                      </select>
+                    </Field>
+                    <Field id="rd-custody" text="Original Docs / Hypothecation Custody">
+                      <input id="rd-custody" type="text" value={custody} onChange={(e) => setCustody(e.target.value)} className={input} placeholder="e.g., With Lender, Home Safe" />
+                    </Field>
+                    <Field id="rd-protection" text="Loan Protection / Credit Shield Policy">
+                      <input id="rd-protection" value={protectionPolicy} onChange={(e) => setProtectionPolicy(e.target.value)} className={input} placeholder="Policy no. and insurer" />
+                    </Field>
+                    <Field id="rd-protection-helpline" text="Protection Helpline">
+                      <input id="rd-protection-helpline" type="tel" inputMode="tel" value={protectionHelpline} onChange={(e) => setProtectionHelpline(e.target.value)} className={`${input} font-mono`} />
+                    </Field>
+                  </>
+                );
               case 'bullion':
                 return (
                   <>
@@ -1055,7 +1267,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                               setBankOther(false);
                             }}
                             className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
-                              !bankOther && institution === b.name ? 'border-blue-500 bg-blue-950/50 text-blue-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                              !bankOther && institution === b.name ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
                             }`}
                           >
                             {b.pill}
@@ -1068,7 +1280,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                             setBankOther(true);
                           }}
                           className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
-                            otherActive ? 'border-blue-500 bg-blue-950/50 text-blue-300' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                            otherActive ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
                           }`}
                         >
                           Other
@@ -1324,7 +1536,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
             }
           })()}
 
-          <details className="rounded-lg border border-zinc-800">
+          <details open={variant === 'appliance' || variant === 'bullion'} className="rounded-lg border border-zinc-800">
             <summary className="flex min-h-11 cursor-pointer select-none items-center px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400 touch-manipulation">
               Notes &amp; document photos
             </summary>
@@ -1335,7 +1547,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-white focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-white focus:border-[#D4AF37] focus:outline-none"
                 />
               </Field>
               {legacyAttachments.length > 0 && (
@@ -1402,6 +1614,10 @@ const PRIMARY_LABEL: Record<Variant, string> = {
   bank_account: 'Account Number',
   insurance: 'Policy Number',
   bullion: 'Purity / HUID / Assay No.',
+  deed: 'Registration / Document No.',
+  rental: 'Agreement No.',
+  appliance: 'Serial No.',
+  loan: 'Loan Account No.',
   generic: 'Number',
 };
 
@@ -1411,14 +1627,16 @@ interface DetailRow {
   label: string;
   value: string;
   badge?: boolean;
+  /** A phone number to offer a 1-tap dialer for. */
+  dial?: string;
 }
 
 /** The secondary label / value pairs for a record, only for fields it actually has. */
 function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string, masked: boolean): DetailRow[] {
   const d = textDetails(record.details);
   const rows: DetailRow[] = [];
-  const add = (rowLabel: string, value: string | undefined, badge = false) => {
-    if (value && value.trim()) rows.push({ label: rowLabel, value: value.trim(), badge });
+  const add = (rowLabel: string, value: string | undefined, badge = false, dial?: string) => {
+    if (value && value.trim()) rows.push({ label: rowLabel, value: value.trim(), badge, dial: dial?.trim() ? dial : undefined });
   };
   const nominee = record.nomineeName || (record.nomineeStatus ? NOMINEE_TEXT[record.nomineeStatus] : '');
 
@@ -1456,6 +1674,41 @@ function detailRows(record: HouseholdRecord, variant: Variant, ownerName: string
       add('Valid Upto', record.expiryDate, true);
       add('RTO / Issuer', record.institutionOrIssuer);
       break;
+    case 'deed':
+      add('Sub-Registrar Office (SRO)', d.sro);
+      add('Registration Date', d.registration_date);
+      add('Flat / Survey / Khata / PID No.', d.property_no);
+      add('Registered Owner(s)', d.registered_owners);
+      add('Original Physical Custody', d.custody);
+      break;
+    case 'rental':
+      add('Landlord', d.landlord);
+      add('Landlord Phone', d.landlord_phone, false, d.landlord_phone);
+      add('Monthly Rent', d.monthly_rent ? (masked ? MASK : `₹${groupIndian(Number(d.monthly_rent) || 0)}`) : '');
+      add('Security Deposit', d.security_deposit ? (masked ? MASK : `₹${groupIndian(Number(d.security_deposit) || 0)}`) : '');
+      add('Lease Start', d.lease_start);
+      add('Lease End / Renewal', record.expiryDate, true);
+      break;
+    case 'appliance':
+      add('Appliance', d.appliance_name);
+      add('Brand & Model No.', d.brand_model);
+      add('Purchase Date', d.purchase_date);
+      add('Warranty Expiry', d.warranty_expiry);
+      add('Service Helpline', d.service_helpline, false, d.service_helpline);
+      break;
+    case 'loan': {
+      const money = (v?: string) => (v ? (masked ? MASK : `₹${groupIndian(Number(v) || 0)}`) : '');
+      add('Loan Type', d.loan_type);
+      add('Lender / Bank', record.institutionOrIssuer);
+      add('Sanctioned Amount', money(d.sanctioned_amount));
+      add('Outstanding Amount', money(d.outstanding_amount));
+      add('Monthly EMI', d.monthly_emi ? `${money(d.monthly_emi)}${d.auto_debit_bank ? ` · auto-debit ${d.auto_debit_bank}` : ''}` : '');
+      add('Loan Status', d.loan_status === 'closed_noc_pending' ? 'Closed – NOC Pending' : d.loan_status === 'closed_noc_received' ? 'Closed – NOC Received' : d.loan_status ? 'Active EMI' : '');
+      add('Original Docs / Hypothecation Custody', d.custody);
+      add('Loan Protection / Credit Shield', d.protection_policy);
+      add('Protection Helpline', d.protection_helpline, false, d.protection_helpline);
+      break;
+    }
     case 'bullion':
       add('Metal & Form', [d.metal, d.form].filter(Boolean).join(' · '));
       add('Net Weight', d.net_weight_g ? `${d.net_weight_g} g` : '');
@@ -1635,7 +1888,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
               <a
                 key={number}
                 href={toTelHref(number)}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 text-sm font-bold text-zinc-950 active:bg-emerald-400 touch-manipulation"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 btn-gold rounded-lg px-4 text-sm font-bold touch-manipulation"
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
                 Call{helplines.length > 1 ? ` ${number}` : ''}
@@ -1740,7 +1993,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         {(isPrivateRecord(record) || isSharedWithTrusted(record)) && (
           <span
             className={`w-fit rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${
-              isPrivateRecord(record) ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-300'
+              isPrivateRecord(record) ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#D4AF37]'
             }`}
           >
             {isPrivateRecord(record) ? 'Private' : 'Trusted'}
@@ -1749,7 +2002,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         <FeatureHintBanner id="record_detail">Tap Copy to grab the number without typing. Tap Edit to change anything, including who can see it.</FeatureHintBanner>
         {health ? healthTop : (
           <>
-            {identifierCard}
+            {variant !== 'rental' && identifierCard}
             {tollFreeCard}
           </>
         )}
@@ -1768,6 +2021,11 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
             <div className="mt-0.5 flex items-center justify-between gap-2">
               <span className="min-w-0 whitespace-pre-wrap break-words text-base text-zinc-100">{row.value}</span>
               {row.badge && <ExpiryBadge expiryDate={row.value} />}
+              {row.dial && (
+                <a href={toTelHref(row.dial)} aria-label={`Call ${row.dial}`} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-3 text-xs font-bold text-[#D4AF37] touch-manipulation">
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Call
+                </a>
+              )}
             </div>
           </div>
         ))}

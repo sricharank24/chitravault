@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, EyeOff, Lock, RefreshCw, Settings } from 'lucide-react';
+import { Eye, EyeOff, Lock, RefreshCw, Search, Settings } from 'lucide-react';
 import { setPrivacyMasked, usePrivacyMask } from '../../utils/privacyMode';
 import { LENS_OPTIONS, setPersonaLens, useLensAccess } from '../../utils/personaLens';
 import { runSync, useSyncState, useSyncTargets } from '../../utils/syncStatus';
@@ -8,9 +8,10 @@ import { LOCAL_SPACE, ROLE_NAME, setActiveSpaceId, usePairedVaults } from '../..
 interface AppHeaderProps {
   onLockClick?: () => void;
   onSettingsClick?: () => void;
+  onSearchClick?: () => void;
 }
 
-export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsClick }) => {
+export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsClick, onSearchClick }) => {
   const { lens, space, isLocalSpace } = useLensAccess();
   const pairedVaults = usePairedVaults() ?? [];
   const { hasTargets } = useSyncTargets();
@@ -32,6 +33,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
         </div>
 
         <div className="flex items-center">
+        <button
+          type="button"
+          onClick={onSearchClick}
+          aria-label="Search vault"
+          className="p-2.5 rounded-lg text-gray-400 hover:text-gray-100 active:bg-zinc-800 touch-manipulation transition"
+        >
+          <Search className="w-5 h-5" />
+        </button>
         <button
           type="button"
           onClick={() => setPrivacyMasked(!masked)}
@@ -66,7 +75,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
             aria-label="Vault space"
             value={space.kind === 'external' ? space.vaultId : LOCAL_SPACE}
             onChange={(e) => setActiveSpaceId(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-accent-cyan focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-[#D4AF37] focus:outline-none"
           >
             <option value={LOCAL_SPACE}>My Household</option>
             {pairedVaults.map((v) => (

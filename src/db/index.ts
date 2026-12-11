@@ -133,6 +133,15 @@ export interface Cadence {
   flowType?: 'outgo' | 'incoming'
   history?: CadenceHistoryEntry[]
   pendingUndo?: CadenceUndoSnapshot
+  /** Stable cross-device id (the numeric `id` is local). Stamped on every new cadence; older rows without one never sync. */
+  syncId?: string
+  /** Stamped on every change; last-write-wins when Owner and Co-Owner edit the same task. */
+  updatedAt?: string
+  /** Set on tasks imported from (or created inside) a paired vault; absent = this device's own schedule. */
+  sourceVaultId?: string
+  /** Device-only: never leaves this device. Absent = shared with Co-Owners. */
+  isPrivate?: boolean
+  isSample?: boolean
 }
 
 /** A pre-v4 "vehicle dossier": RC and motor insurance bundled into one record. */
@@ -226,7 +235,7 @@ export interface PairedVault {
   /** True once the "Who's using this device?" fallback has been answered or skipped. */
   linkedMemberPrompted?: boolean
   /** Ids written by the last pull, so a later pull can remove what the owner deleted without touching rows created here. */
-  syncedIds?: { members: string[]; assets: string[]; records: string[] }
+  syncedIds?: { members: string[]; assets: string[]; records: string[]; cadences?: string[] }
   pairedAt: number
   lastSyncedAt?: number
 }
@@ -252,7 +261,7 @@ export interface IssuedPairing {
 /** Local log of rows this device deleted, so deletions can travel in sync envelopes. Pruned after 90 days. */
 export interface DeletedTombstone {
   id: string
-  table: 'household_members' | 'household_assets' | 'household_records'
+  table: 'household_members' | 'household_assets' | 'household_records' | 'cadences'
   deletedAt: number
 }
 

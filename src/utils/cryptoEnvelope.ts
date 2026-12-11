@@ -1,3 +1,4 @@
+import type { Cadence } from '../db'
 import type { HouseholdAsset, HouseholdMember, HouseholdRecord } from '../types/household'
 import { isPrivateRecord, isSharedWithTrusted } from './recordFlags'
 
@@ -193,6 +194,8 @@ export interface SyncPayload {
   members: (HouseholdMember | SyncMemberRef)[]
   assets: (HouseholdAsset | SyncAssetRef)[]
   records: SyncRecord[]
+  /** Shared schedule tasks (co_owner envelopes only). */
+  cadences?: SyncCadence[]
   /** Ids deleted by the sender (Track E5). Only `co_owner` envelopes carry them. */
   deletedIds?: DeletedIds
 }
@@ -201,7 +204,12 @@ export interface DeletedIds {
   members: string[]
   assets: string[]
   records: string[]
+  /** `syncId`s of deleted schedule tasks. */
+  cadences?: string[]
 }
+
+/** A schedule task as it travels: keyed by `syncId`, no local numeric id, no privacy / space tags. */
+export type SyncCadence = Omit<Cadence, 'id' | 'sourceVaultId' | 'isPrivate' | 'isSample'> & { syncId: string; updatedAt: string }
 
 /** The only data an envelope can be built from. Deliberately has no slot for `db.documents` or recovery secrets. */
 export interface SyncSource {
@@ -209,6 +217,7 @@ export interface SyncSource {
   members: HouseholdMember[]
   assets: HouseholdAsset[]
   records: HouseholdRecord[]
+  cadences?: Cadence[]
   deletedIds?: DeletedIds
 }
 
@@ -231,9 +240,22 @@ function toSyncRecord(record: HouseholdRecord): SyncRecord {
   return { ...rest, shareWithTrusted: isSharedWithTrusted(record) || undefined }
 }
 
+/** Shared tasks only: stamped with a syncId, not private, not sample. Legacy tasks (no syncId) stay on their device. */
+function toSyncCadences(cadences: Cadence[]): SyncCadence[] {
+  const out: SyncCadence[] = []
+  for (const c of cadences) {
+    if (!c.syncId || c.isPrivate || c.isSample) continue
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { id, sourceVaultId, isPrivate, isSample, ...rest } = c
+    out.push({ ...rest, syncId: c.syncId, updatedAt: c.updatedAt ?? new Date(0).toISOString() })
+  }
+  return out
+}
+
 /** Pure selection step: which of this device's data a given role may receive. Private records are dropped first, for every role. */
 export function selectForRole(role: SyncRole, source: SyncSource, now: Date = new Date()): SyncPayload {
   // Sample rows (Track F4) are demo data and never leave the device.
+  const cadences = role === 'co_owner' ? toSyncCadences(source.cadences ?? []) : undefined
   source = { ...source, members: source.members.filter((m) => !m.isSample), assets: source.assets.filter((a) => !a.isSample), records: source.records.filter((r) => !r.isSample) }
   const shareable = source.records.filter((r) => !isPrivateRecord(r))
   const records = (role === 'co_owner' ? shareable : shareable.filter(isSharedWithTrusted)).map(toSyncRecord)
@@ -254,7 +276,7 @@ export function selectForRole(role: SyncRole, source: SyncSource, now: Date = ne
     assets = source.assets.filter((a) => owners.has(a.id)).map(({ id, name, type }) => ({ id, name, type }))
   }
   const deletedIds = role === 'co_owner' ? (source.deletedIds ?? { members: [], assets: [], records: [] }) : undefined
-  return { schema: 1, vaultId: source.vaultId, role, generatedAt: now.toISOString(), members, assets, records, ...(deletedIds ? { deletedIds } : {}) }
+  return { schema: 1, vaultId: source.vaultId, role, generatedAt: now.toISOString(), members, assets, records, ...(cadences ? { cadences } : {}), ...(deletedIds ? { deletedIds } : {}) }
 }
 
 /** Bound into the GCM tag, so editing `version`, `role` or `timestamp` on an envelope makes it fail to open. */
@@ -299,10 +321,18 @@ function validatePayload(value: unknown, envelope: EncryptedEnvelope): SyncPaylo
     if (isPrivateRecord(r as unknown as HouseholdRecord)) throw new EnvelopeError('Payload contains a private record.')
     if (envelope.role === 'trusted_viewer' && r.shareWithTrusted !== true) throw new EnvelopeError('Payload contains a record not shared with Trusted.')
   }
+  if (value.cadences !== undefined) {
+    if (!Array.isArray(value.cadences)) throw new EnvelopeError('Payload tasks are malformed.')
+    for (const c of value.cadences) {
+      if (!isObject(c) || typeof c.syncId !== 'string' || typeof c.title !== 'string' || typeof c.nextDueDate !== 'string' || typeof c.updatedAt !== 'string' || typeof c.frequencyMonths !== 'number') {
+        throw new EnvelopeError('Payload has a malformed task.')
+      }
+    }
+  }
   const d = value.deletedIds
   if (d !== undefined) {
     const ok = (x: unknown) => Array.isArray(x) && x.every((i) => typeof i === 'string')
-    if (!isObject(d) || !ok(d.members) || !ok(d.assets) || !ok(d.records)) throw new EnvelopeError('Payload deletions are malformed.')
+    if (!isObject(d) || !ok(d.members) || !ok(d.assets) || !ok(d.records) || (d.cadences !== undefined && !ok(d.cadences))) throw new EnvelopeError('Payload deletions are malformed.')
   }
   return value as unknown as SyncPayload
 }

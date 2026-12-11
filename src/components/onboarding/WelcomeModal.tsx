@@ -4,7 +4,7 @@ import { markWelcomeV2Seen } from '../../utils/welcomeTour'
 
 const CARDS = [
   {
-    icon: <HardDrive className="h-7 w-7 text-cyan-300" />,
+    icon: <HardDrive className="h-7 w-7 text-[#D4AF37]" />,
     title: '100% local, encrypted storage',
     body: 'Your IDs, policies and their photos and PDFs stay on this device. Nothing is uploaded, and no server can read them.',
   },
@@ -39,7 +39,7 @@ export const WelcomeModal: React.FC = () => {
         </div>
         <div className="flex justify-center gap-1.5">
           {CARDS.map((_, i) => (
-            <span key={i} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-cyan-400' : 'w-1.5 bg-zinc-700'}`} />
+            <span key={i} className={`h-1.5 rounded-full ${i === step ? 'w-5 bg-[#D4AF37]' : 'w-1.5 bg-zinc-700'}`} />
           ))}
         </div>
         <button

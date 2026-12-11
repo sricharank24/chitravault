@@ -24,7 +24,7 @@ export function SyncPanel() {
           type="button"
           onClick={() => void runSync()}
           disabled={syncing}
-          className="flex h-11 shrink-0 items-center gap-2 rounded bg-emerald-500 px-4 text-sm font-bold text-zinc-950 disabled:opacity-60 touch-manipulation"
+          className="flex h-11 shrink-0 items-center gap-2 btn-gold rounded px-4 text-sm font-bold disabled:opacity-60 touch-manipulation"
         >
           <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
           {syncing ? 'Syncing…' : 'Sync Now'}

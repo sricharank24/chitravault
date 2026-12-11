@@ -13,6 +13,8 @@ import { WelcomeModal } from './components/onboarding/WelcomeModal';
 import { BiometricOffer } from './components/onboarding/BiometricOffer';
 import { hasBiometricCredential, isBiometricsAvailable } from './utils/auth';
 import { PAIRING_COMPLETE_EVENT } from './utils/pairingFlow';
+import { VaultSearchSheet } from './components/household/VaultSearchSheet';
+import { FOCUS_EVENT } from './utils/householdFocus';
 import { WhoIsUsingPrompt } from './components/onboarding/WhoIsUsingPrompt';
 import { db } from './db';
 import { getActiveSpaceId, LOCAL_SPACE, setActiveSpaceId } from './utils/vaultSpace';
@@ -60,6 +62,7 @@ export const App: React.FC = () => {
   const intentDone = useIntentDone();
   const welcomeVisible = useWelcomeTourVisible();
   const [linkOpen, setLinkOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // Offer Face / fingerprint unlock once per device after a PIN unlock or a new pairing; "Not now" is remembered.
   const [bioOffer, setBioOffer] = useState(false);
@@ -117,7 +120,12 @@ export const App: React.FC = () => {
       setActiveTab('vault');
     };
     window.addEventListener(NAVIGATE_HOUSEHOLD_EVENT, go);
-    return () => window.removeEventListener(NAVIGATE_HOUSEHOLD_EVENT, go);
+    // A search result jumps to Household; the view picks the request up when it mounts.
+    window.addEventListener(FOCUS_EVENT, go);
+    return () => {
+      window.removeEventListener(NAVIGATE_HOUSEHOLD_EVENT, go);
+      window.removeEventListener(FOCUS_EVENT, go);
+    };
   }, []);
   // Trusted has no Schedule tab; if the lens switches while it is open, land on Household (Vault).
   if (lens === 'trusted' && activeTab === 'schedule') setActiveTab('vault');
@@ -205,6 +213,7 @@ export const App: React.FC = () => {
         />
       )}
       {!isLocked && intentDone && !linkOpen && welcomeVisible && <WelcomeModal />}
+      {!isLocked && searchOpen && <VaultSearchSheet onClose={() => setSearchOpen(false)} />}
       {!isLocked && intentDone && <WhoIsUsingPrompt />}
       {!isLocked && bioOffer && (
         <BiometricOffer
@@ -227,7 +236,7 @@ export const App: React.FC = () => {
         inert={isLocked}
         className="w-full max-w-md sm:max-w-lg mx-auto min-h-screen flex flex-col overflow-x-hidden shadow-2xl print:min-h-0 print:bg-white print:shadow-none"
       >
-        <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} />
+        <AppHeader onLockClick={auth.lock} onSettingsClick={() => setShowSettings(true)} onSearchClick={() => setSearchOpen(true)} />
 
         <main className="flex-1 px-4 pb-5 pt-6 space-y-6 print:p-0">
           {showSettings && <SettingsView onBack={() => setShowSettings(false)} />}

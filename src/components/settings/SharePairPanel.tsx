@@ -19,7 +19,7 @@ const ROLE_CHOICES: { role: SyncRole; title: string; hint: string }[] = [
 /** Raw key material is on screen for at most this long. */
 const QR_VISIBLE_MS = 120_000
 
-const field = 'h-11 w-full rounded border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none'
+const field = 'h-11 w-full rounded border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none'
 const primary = 'h-11 btn-gold rounded px-4 text-sm font-bold disabled:opacity-50 touch-manipulation'
 const secondary = 'flex h-11 items-center justify-center gap-2 rounded border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-200 touch-manipulation'
 
@@ -137,9 +137,9 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={role === choice.role}
                 onClick={() => setRole(choice.role)}
-                className={`rounded border p-3 text-left touch-manipulation ${role === choice.role ? 'border-cyan-400 bg-cyan-950/40' : 'border-zinc-800 bg-zinc-900/90'}`}
+                className={`rounded border p-3 text-left touch-manipulation ${role === choice.role ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-zinc-800 bg-zinc-900/90'}`}
               >
-                <span className={`block text-sm font-semibold ${role === choice.role ? 'text-cyan-300' : 'text-zinc-200'}`}>{choice.title}</span>
+                <span className={`block text-sm font-semibold ${role === choice.role ? 'text-[#D4AF37]' : 'text-zinc-200'}`}>{choice.title}</span>
                 <span className="block text-xs text-zinc-400">{choice.hint}</span>
               </button>
             ))}
@@ -221,7 +221,7 @@ export function LinkModal({ onClose }: { onClose: () => void }) {
       {imported ? (
         <>
           <p className="text-xs text-zinc-400">
-            You will join as <span className="font-bold text-cyan-300">{ROLE_NAME[imported.role]}</span>
+            You will join as <span className="font-bold text-[#D4AF37]">{ROLE_NAME[imported.role]}</span>
             {imported.role === 'trusted_viewer' ? ' (read-only).' : ' (read/write on shared records).'}
           </p>
           <input aria-label="Vault name" placeholder="Vault name (e.g. Sricharan's Vault)" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={field} />
@@ -241,7 +241,7 @@ export function LinkModal({ onClose }: { onClose: () => void }) {
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
             rows={3}
-            className="w-full rounded border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none"
           />
           {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
           <button type="button" onClick={() => void handleCode(pasted)} disabled={!pasted.trim()} className={primary}>
@@ -347,7 +347,7 @@ export function SharePairPanel() {
                     if (e.key === 'Enter') void saveRename()
                     if (e.key === 'Escape') setRenaming(null)
                   }}
-                  className="h-9 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="h-9 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
                 />
               ) : (
                 <span className="min-w-0">

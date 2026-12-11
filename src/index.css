@@ -85,13 +85,13 @@
  * utilities — e.g. `bg-vault-base`, `border-vault`, `text-accent-cyan`.
  */
 @theme {
-  --color-vault-base: #07080b; /* deep obsidian matte */
-  --color-vault-card: #0d1017; /* carbon panel */
+  --color-vault-base: #0a0c10; /* deep obsidian matte */
+  --color-vault-card: #11141b; /* carbon panel */
   --color-gold: #e2b866; /* champagne accent */
   --tracking-widest: 0.12em; /* tracked micro-labels */
   --color-vault: #2a2e39; /* razor slate 1px border */
-  --color-accent-cyan: #06b6d4; /* tactical cyan / primary action */
-  --color-accent-cyan-bright: #22d3ee; /* tactical cyan, bright variant */
+  --color-accent-cyan: #d4af37; /* champagne gold (was tactical cyan) */
+  --color-accent-cyan-bright: #e0c15a; /* champagne gold, bright variant */
   --color-accent-mint: #10b981; /* signal mint / air-gap verified */
   --color-accent-amber: #f59e0b; /* radioactive amber / telemetry alerts */
   --color-accent-crimson: #f43f5e; /* emergency crimson / medical ID */
@@ -113,7 +113,7 @@
 
 /* Subtle accent glows. */
 @utility glow-cyan {
-  box-shadow: 0 0 15px rgba(6, 182, 212, 0.25);
+  box-shadow: 0 0 15px rgba(212, 175, 55, 0.25);
 }
 
 @utility glow-mint {
@@ -249,7 +249,7 @@ html {
 /* ---- Track A5: luxury vault surfaces -------------------------------------------------- */
 html,
 body {
-  background-color: #07080b;
+  background-color: #0a0c10;
   font-variant-numeric: tabular-nums;
 }
 
@@ -257,7 +257,7 @@ body {
 .bg-canvas {
   background:
     radial-gradient(120% 55% at 50% 0%, rgba(226, 184, 102, 0.04) 0%, rgba(226, 184, 102, 0) 70%),
-    #07080b;
+    #0a0c10;
 }
 
 /* Primary cards: layered obsidian gradient with a specular top edge. Unlayered, so it wins over the utility layer. */
@@ -284,10 +284,11 @@ body {
 
 /* Brushed champagne-gold primary action. */
 .btn-gold {
-  background-image: linear-gradient(135deg, #f2d28b 0%, #c8963e 100%);
-  color: #08090d;
+  background: #d4af37;
+  color: #0a0c10;
+  font-weight: 700;
   border: 0;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(200, 150, 62, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .btn-gold:hover:not(:disabled) {
   filter: brightness(1.06);
@@ -308,4 +309,66 @@ body {
   border-top-color: rgba(255, 255, 255, 0.15);
   border-radius: 0.75rem;
   padding: 0.75rem;
+}
+
+/* ---- Design-language unification: obsidian surfaces, champagne-gold focus, custom selects ---- */
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+select,
+textarea {
+  background-color: #11141b;
+  border-color: rgba(255, 255, 255, 0.08);
+  color-scheme: dark;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  border-color: #d4af37;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.45);
+}
+
+/* Native select arrows replaced by one dark, gold-tinted chevron. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23D4AF37' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px;
+}
+
+select option {
+  background-color: #11141b;
+  color: #e5e7eb;
+}
+
+/* Crisp tracked field labels. */
+label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: #d4af37;
+}
+
+/* Dates, ids and amounts line up. */
+input[type='date'],
+input[type='tel'],
+input[inputmode='numeric'],
+input[inputmode='decimal'] {
+  font-variant-numeric: tabular-nums;
 }

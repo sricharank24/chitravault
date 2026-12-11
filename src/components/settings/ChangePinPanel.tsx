@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { changePin, getLockoutSecondsRemaining, isPinConfigured, isValidPinFormat, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../utils/auth'
 
 const field =
-  'h-12 w-full rounded border border-zinc-800 bg-zinc-950 px-3 font-mono text-base tracking-[0.4em] text-white placeholder-zinc-600 focus:border-emerald-500 focus:outline-none'
+  'h-12 w-full rounded border border-zinc-800 bg-zinc-950 px-3 font-mono text-base tracking-[0.4em] text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none'
 
 const onlyDigits = (value: string) => value.replace(/\D/g, '').slice(0, PIN_MAX_LENGTH)
 
@@ -87,7 +87,7 @@ export function ChangePinPanel() {
             <button
               type="submit"
               disabled={busy || !current || !next || !confirm}
-              className="h-11 flex-[2] rounded bg-emerald-500 text-sm font-bold text-zinc-950 disabled:opacity-50 touch-manipulation"
+              className="h-11 flex-[2] btn-gold rounded text-sm font-bold disabled:opacity-50 touch-manipulation"
             >
               {busy ? 'Updating…' : 'Update PIN'}
             </button>

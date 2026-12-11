@@ -66,7 +66,7 @@ function AccessGuide() {
       <dl className="space-y-2 px-3 pb-3">
         {GUIDE.map(({ term, text }) => (
           <div key={term}>
-            <dt className="font-mono text-[11px] font-bold text-cyan-300">{term}</dt>
+            <dt className="font-mono text-[11px] font-bold text-[#D4AF37]">{term}</dt>
             <dd className="text-xs text-zinc-400">{text}</dd>
           </div>
         ))}
@@ -121,7 +121,7 @@ function HowKoshWorks() {
         <dl className="space-y-2">
           {HOW_IT_WORKS.map(({ term, text }) => (
             <div key={term}>
-              <dt className="font-mono text-[11px] font-bold text-cyan-300">{term}</dt>
+              <dt className="font-mono text-[11px] font-bold text-[#D4AF37]">{term}</dt>
               <dd className="text-xs text-zinc-400">{text}</dd>
             </div>
           ))}

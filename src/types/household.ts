@@ -11,6 +11,8 @@ export type HouseholdCategory =
   | 'vehicles' // RC, Insurance, PUC, Fastag
   | 'property' // Sale Deed, e-Khata, Property Tax
   | 'next_of_kin' // Will location, Locker keys, Nominee checks
+  | 'loan' // Asset loans & hypothecation (home / auto / two-wheeler / LAP)
+  | 'appliance' // Appliances & invoices filed against a property
 
 export type NomineeStatus = 'registered' | 'missing' | 'na'
 
@@ -42,6 +44,8 @@ export interface HouseholdAsset {
   type: AssetType
   name: string
   identifier?: string // Reg No, PID, SAS number
+  /** Properties only: owned (default) or rented. A rented home needs a Rental Agreement, not a Sale Deed. */
+  tenure?: 'owned' | 'rented'
   isSample?: boolean
   /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
   sourceVaultId?: string

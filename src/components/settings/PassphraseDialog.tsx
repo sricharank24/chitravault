@@ -15,7 +15,7 @@ interface Props {
   onCancel: () => void
 }
 
-const field = 'h-11 w-full rounded border border-zinc-800 bg-black/60 px-3 text-base text-zinc-100 focus:border-amber-500 focus:outline-none'
+const field = 'h-11 w-full rounded border border-zinc-800 bg-black/60 px-3 text-base text-zinc-100 focus:border-[#D4AF37] focus:outline-none'
 
 /** Backup passphrase prompt (Track F3). Independent of the vault PIN. */
 export function PassphraseDialog({ title, description, submitLabel, confirm, onSubmit, onCancel }: Props) {

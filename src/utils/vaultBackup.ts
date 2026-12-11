@@ -111,7 +111,8 @@ export async function buildVaultBackup(): Promise<VaultBackup> {
   const [documents, contacts, tasks, householdMembers, householdAssets, householdRecords] = await Promise.all([
     db.documents.toArray(),
     db.contacts.toArray(),
-    db.cadences.toArray(),
+    // Own schedule only: tasks imported from a paired vault belong to that vault and re-sync.
+    db.cadences.filter((c) => !c.sourceVaultId).toArray(),
     // Only this device's own household: data imported from paired vaults belongs to those vaults, and paired
     // vault keys (`paired_vaults` / `issued_pairings`) are deliberately never part of a backup.
     db.household_members.filter((m) => !m.sourceVaultId).toArray(),
@@ -295,8 +296,9 @@ export async function restoreVaultBackup(backup: VaultBackup): Promise<void> {
     await putRestoredDocuments(documents)
     await db.contacts.bulkAdd(backup.data.contacts)
     if (tasks) {
-      await db.cadences.clear()
-      await db.cadences.bulkAdd(tasks)
+      await db.cadences.filter((c) => !c.sourceVaultId).delete()
+      // Fresh local ids: the backup's may collide with tasks imported from a paired vault.
+      await db.cadences.bulkAdd(tasks.map(({ id: _id, ...rest }) => rest as Cadence))
     }
     await db.household_members.filter((m) => !m.sourceVaultId).delete()
     await db.household_assets.filter((a) => !a.sourceVaultId).delete()

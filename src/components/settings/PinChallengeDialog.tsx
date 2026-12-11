@@ -61,7 +61,7 @@ export const PinChallengeDialog: React.FC<PinChallengeDialogProps> = ({ title, d
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
           aria-label="Vault PIN"
-          className="w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-center font-mono text-lg tracking-[0.5em] text-zinc-100 focus:border-amber-500 focus:outline-none"
+          className="w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-center font-mono text-lg tracking-[0.5em] text-zinc-100 focus:border-[#D4AF37] focus:outline-none"
         />
 
         <div className="flex gap-2">

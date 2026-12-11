@@ -9,6 +9,8 @@ export const CATEGORY_LABELS: Record<HouseholdCategory, string> = {
   vehicles: 'Vehicle Papers',
   property: 'Property Papers',
   next_of_kin: 'Next of Kin',
+  loan: 'Loan & Hypothecation',
+  appliance: 'Appliances & Invoices',
 }
 
 export const PERSON_CATEGORIES: HouseholdCategory[] = ['identity', 'health', 'life', 'banking', 'investments', 'next_of_kin']
@@ -56,7 +58,10 @@ export const SUBTYPES: Record<HouseholdCategory, { value: string; label: string 
     { value: 'sale_deed', label: 'Sale Deed' },
     { value: 'e_khata', label: 'e-Khata' },
     { value: 'property_tax', label: 'Property Tax' },
+    { value: 'rental_agreement', label: 'Rental Agreement' },
   ],
+  loan: [{ value: 'asset_loan', label: 'Asset Loan' }],
+  appliance: [{ value: 'appliance_invoice', label: 'Appliance / Invoice' }],
   next_of_kin: [
     { value: 'will', label: 'Will Location' },
     { value: 'locker_key', label: 'Locker / Key Location' },
@@ -78,23 +83,42 @@ export const PERSON_SECTIONS: SectionDef[] = [
   { id: 'investments', title: 'Investments', categories: ['investments'] },
   { id: 'next_of_kin', title: 'Next of Kin', categories: ['next_of_kin'] },
 ]
-export const VEHICLE_SECTIONS: SectionDef[] = [{ id: 'vehicles', title: 'Compliance & Papers', categories: ['vehicles'] }]
-export const PROPERTY_SECTIONS: SectionDef[] = [{ id: 'property', title: 'Title & Municipal', categories: ['property'] }]
+export const VEHICLE_SECTIONS: SectionDef[] = [
+  { id: 'vehicles', title: 'Vehicle & RSA', categories: ['vehicles'] },
+  { id: 'loan', title: 'Loan & Hypothecation', categories: ['loan'] },
+]
+export const PROPERTY_SECTIONS: SectionDef[] = [
+  { id: 'property', title: 'Title & Municipal', categories: ['property'] },
+  { id: 'loan', title: 'Loan & Hypothecation', categories: ['loan'] },
+  { id: 'appliance', title: 'Appliances & Invoices', categories: ['appliance'] },
+]
+/** A rented home has a lease, not a title, and no loan against it. */
+export const RENTED_PROPERTY_SECTIONS: SectionDef[] = [
+  { id: 'property', title: 'Rental Agreement', categories: ['property'] },
+  { id: 'appliance', title: 'Appliances & Invoices', categories: ['appliance'] },
+]
 
 export const ROLE_LABELS: Record<MemberRole, string> = { self: 'Me', spouse: 'Spouse', child: 'Child', parent: 'Parent' }
 
 export type OwnerKind = 'person' | 'vehicle' | 'property'
 
 export function categoriesForOwner(kind: OwnerKind): HouseholdCategory[] {
-  return kind === 'vehicle' ? ['vehicles'] : kind === 'property' ? ['property'] : PERSON_CATEGORIES
+  return kind === 'vehicle' ? ['vehicles', 'loan'] : kind === 'property' ? ['property', 'loan', 'appliance'] : PERSON_CATEGORIES
 }
 
 export function kindOfAsset(asset: HouseholdAsset): OwnerKind {
   return asset.type
 }
 
-export function sectionsFor(kind: OwnerKind): SectionDef[] {
-  return kind === 'vehicle' ? VEHICLE_SECTIONS : kind === 'property' ? PROPERTY_SECTIONS : PERSON_SECTIONS
+export function sectionsFor(kind: OwnerKind, asset?: Pick<HouseholdAsset, 'tenure'>): SectionDef[] {
+  if (kind === 'property') return asset?.tenure === 'rented' ? RENTED_PROPERTY_SECTIONS : PROPERTY_SECTIONS
+  return kind === 'vehicle' ? VEHICLE_SECTIONS : PERSON_SECTIONS
+}
+
+/** `FINANCED • <Lender>` for an asset with an attached loan that is not closed. */
+export function financedLender(records: { category: string; subType: string; institutionOrIssuer?: string; details?: Record<string, unknown> }[]): string | null {
+  const loan = records.find((r) => r.category === 'loan' && r.subType === 'asset_loan' && (r.details?.loan_status ?? 'active_emi') === 'active_emi')
+  return loan ? (loan.institutionOrIssuer?.trim() || 'Loan') : null
 }
 
 /** Colour coding for a 0–100 readiness score. */

@@ -159,6 +159,20 @@ export function hasBiometricCredential(): boolean {
   return Boolean(getAuthConfig()?.biometricId)
 }
 
+/** Forgets this device's registered credential (e.g. when enrolment was started but the PIN check then failed). */
+export function clearBiometricCredential(): void {
+  const config = getAuthConfig()
+  if (!config?.biometricId) return
+  const rest = { ...config }
+  delete rest.biometricId
+  saveAuthConfig(rest)
+}
+
+/**
+ * Registers a platform credential. `navigator.credentials.create()` is invoked synchronously, before any `await`,
+ * so callers can call this first thing in a tap handler: iOS Safari and Home Screen PWAs reject Face ID with
+ * NotAllowedError once the user gesture has been spent on async work such as PBKDF2.
+ */
 export async function registerBiometrics(): Promise<boolean> {
   const config = getAuthConfig()
   if (!config) return false

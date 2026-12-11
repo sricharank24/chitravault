@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BackupReminder, QuickStartCard, SampleBanner } from '../components/household/HouseholdBanners'
 import { useVaultExport } from '../components/settings/useVaultExport'
 import { IosInstallBanner } from '../components/common/IosInstallBanner'
@@ -6,20 +6,20 @@ import { ChevronRight, Pencil, ShieldAlert } from 'lucide-react'
 import { CriticalGapsSheet, type GapGroup } from '../components/household/CriticalGapsSheet'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
-import { MemberAvatarStrip } from '../components/household/MemberAvatarStrip'
-import { AssetStrip } from '../components/household/AssetStrip'
+import { EntityRail, FamilyAssetsSwitcher, type HouseholdTab } from '../components/household/EntityRail'
 import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
 import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLensAccess } from '../utils/personaLens'
 import { scopeId } from '../utils/spaceIds'
+import { consumeFocus, FOCUS_EVENT, hasPendingFocus } from '../utils/householdFocus'
 import { recordsForMember } from '../utils/floater'
-import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
+import { financedLender, ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
 
 type DrawerState = { record?: HouseholdRecord; defaults?: { ownerId: string; category?: HouseholdCategory; subType?: string } } | null
 type EntityModalState = { type: 'member'; existing?: HouseholdMember } | { type: 'asset'; existing?: HouseholdAsset } | null
 
-const LIFE_STAGE_LABEL = { minor: 'MINOR', transitioning_adult: 'NEARING 18', adult: 'ADULT' } as const
+const LIFE_STAGE_LABEL = { minor: 'CHILD', transitioning_adult: 'NEARING 18', adult: 'ADULT' } as const
 
 function ScoreBar({ score }: { score: number }) {
   const tone = scoreTone(score)
@@ -43,6 +43,7 @@ export function HouseholdView() {
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [tab, setTab] = useState<HouseholdTab>('family')
   const showToast = (message: string) => {
     setToast(message)
     setTimeout(() => setToast(null), 2500)
@@ -73,15 +74,37 @@ export function HouseholdView() {
     return { reports: map, recordsByOwner: byOwner }
   }, [memberList, assetList, recordList])
 
+  // A search result (or any other deep link) asks for a person / asset and optionally one of its records.
+  useEffect(() => {
+    if (!loaded) return
+    const apply = () => {
+      if (!hasPendingFocus()) return
+      const request = consumeFocus()
+      if (!request) return
+      setSelectedId(request.ownerId)
+      setTab(assetList.some((a) => a.id === request.ownerId) ? 'assets' : 'family')
+      const record = request.recordId ? recordList.find((r) => r.id === request.recordId) : undefined
+      if (record) setDrawer({ record })
+    }
+    apply()
+    window.addEventListener(FOCUS_EVENT, apply)
+    return () => window.removeEventListener(FOCUS_EVENT, apply)
+  }, [loaded, assetList, recordList])
+
+  /** Jump to the tab and entity an owner id belongs to (used by gap fixes and search). */
+  const focusOwner = (ownerId: string) => {
+    setSelectedId(ownerId)
+    setTab(assetList.some((a) => a.id === ownerId) ? 'assets' : 'family')
+  }
+
   if (!loaded) return <p className="py-8 text-center text-sm text-gray-500">Loading…</p>
 
-  const selectedMember = memberList.find((m) => m.id === selectedId)
-  // With no member to fall back on (e.g. Trusted sees only an asset), the first asset is shown instead of an empty page.
-  const selectedAsset = assetList.find((a) => a.id === selectedId) ?? (memberList.length === 0 ? assetList[0] : undefined)
-  // Nothing (valid) selected: fall back to the primary member, else the first one.
+  // FAMILY and ASSETS are separate tabs. The Trusted lens may only have one of them to show.
+  const effectiveTab: HouseholdTab = tab === 'family' && memberList.length === 0 && assetList.length > 0 ? 'assets' : tab === 'assets' && assetList.length === 0 && memberList.length > 0 ? 'family' : tab
   // A Co-Owner device opens on the member it was invited as, not on the owner's profile.
   const linkedMember = space.kind === 'external' && space.linkedMemberId ? memberList.find((m) => m.id === scopeId(space.vaultId, space.linkedMemberId as string)) : undefined
-  const activeMember = selectedAsset ? undefined : (selectedMember ?? linkedMember ?? memberList[0])
+  const selectedAsset = effectiveTab === 'assets' ? (assetList.find((a) => a.id === selectedId) ?? assetList[0]) : undefined
+  const activeMember = effectiveTab === 'family' ? (memberList.find((m) => m.id === selectedId) ?? linkedMember ?? memberList[0]) : undefined
   const activeId = selectedAsset?.id ?? activeMember?.id
   const report = activeId ? reports.get(activeId) : undefined
   const entityRecords = (activeId && recordsByOwner.get(activeId)) || []
@@ -92,7 +115,7 @@ export function HouseholdView() {
   const totalCritical = allReports.reduce((sum, r) => sum + r.criticalGapsCount, 0)
   const aggregateTone = scoreTone(aggregate)
 
-  const sections = sectionsFor(kind)
+  const sections = sectionsFor(kind, selectedAsset)
   const sectionCategories = new Set(sections.flatMap((s) => s.categories))
   // Records whose category doesn't suit this entity (e.g. a vehicle paper still filed under a person) stay visible here.
   const unfiled = entityRecords.filter((r) => !sectionCategories.has(r.category))
@@ -178,15 +201,17 @@ export function HouseholdView() {
       </div>
       )}
 
-      <MemberAvatarStrip
+      <FamilyAssetsSwitcher tab={effectiveTab} familyCount={memberList.length} assetCount={assetList.length} onChange={setTab} />
+      <EntityRail
+        tab={effectiveTab}
         members={memberList}
+        assets={assetList}
         reports={reports}
-        showScore={showReadiness}
         selectedId={activeId}
+        showScore={showReadiness}
         onSelect={setSelectedId}
-        onAdd={canWrite ? () => setEntityModal({ type: 'member' }) : undefined}
+        onAdd={canWrite ? () => setEntityModal({ type: effectiveTab === 'family' ? 'member' : 'asset' }) : undefined}
       />
-      <AssetStrip assets={assetList} reports={reports} showScore={showReadiness} selectedId={activeId} onSelect={setSelectedId} onAdd={canWrite ? () => setEntityModal({ type: 'asset' }) : undefined} />
 
       {activeId && report && (
         <>
@@ -196,13 +221,23 @@ export function HouseholdView() {
                 <h2 className="break-words text-lg font-bold text-zinc-100">{activeMember?.name ?? selectedAsset?.name}</h2>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                   {activeMember ? ROLE_LABELS[activeMember.role] : selectedAsset?.type}
-                  {selectedAsset?.identifier ? ` · ${selectedAsset.identifier}` : ''}
+                  {selectedAsset?.identifier ? ` • ${selectedAsset.identifier}` : ''}
                 </p>
+                {selectedAsset && (
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {selectedAsset.type === 'property' && (
+                      <span className="rounded border border-white/10 bg-[#11141B] px-1.5 py-0.5 micro-label !text-[10px] text-slate-300">{selectedAsset.tenure === 'rented' ? 'Rented' : 'Owned'}</span>
+                    )}
+                    {financedLender(entityRecords) && (
+                      <span className="rounded border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-1.5 py-0.5 micro-label !text-[10px] text-[#D4AF37]">Financed • {financedLender(entityRecords)}</span>
+                    )}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {activeMember && (
                   <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-300">
-                    {LIFE_STAGE_LABEL[report.lifeStage]} · {ageLabel}
+                    {LIFE_STAGE_LABEL[report.lifeStage]} • {ageLabel}
                   </span>
                 )}
                 {canWrite && (
@@ -323,7 +358,7 @@ export function HouseholdView() {
           onClose={() => setGapsOpen(false)}
           onFix={(ownerId, gap) => {
             setGapsOpen(false)
-            setSelectedId(ownerId)
+            focusOwner(ownerId)
             // Let the sheet's history entry unwind before the next overlay pushes its own (see backNavigation.ts).
             setTimeout(() => resolveGapFor(ownerId, gap), 150)
           }}

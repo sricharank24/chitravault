@@ -395,6 +395,21 @@ export function auditAssetReadiness(asset: HouseholdAsset, records: HouseholdRec
         actionLabel: 'Add FASTag',
       })
     }
+  } else if (asset.tenure === 'rented') {
+    // A rented home is covered by its lease: never a false "Sale Deed missing".
+    const lease = hasSubType(records, 'rental_agreement')
+    shields.push({ active: lease })
+    if (!lease) {
+      gaps.push({
+        id: 'rental_agreement',
+        category: 'property',
+        subType: 'rental_agreement',
+        title: 'Rental Agreement',
+        severity: 'critical',
+        message: 'Rental Agreement missing',
+        actionLabel: 'Add Rental Agreement',
+      })
+    }
   } else {
     const deed = hasSubType(records, 'sale_deed')
     shields.push({ active: deed })

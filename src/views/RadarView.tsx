@@ -90,9 +90,10 @@ interface CadenceRowProps {
   isEditing: boolean
   onStartEdit: () => void
   onStopEdit: () => void
+  canDelete: boolean
 }
 
-function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit }: CadenceRowProps) {
+function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, canDelete }: CadenceRowProps) {
   const [isBusy, setIsBusy] = useState(false)
 
   const [editTitle, setEditTitle] = useState(cadence.title)
@@ -215,7 +216,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit }
           <ActionButton type="button" variant="secondary" size="sm" onClick={onStopEdit}>
             Cancel
           </ActionButton>
-          <ActionButton
+          {canDelete && <ActionButton
             type="button"
             variant="danger"
             size="sm"
@@ -224,7 +225,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit }
             
           >
             Delete Task
-          </ActionButton>
+          </ActionButton>}
         </div>
       </div>
     )
@@ -254,7 +255,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit }
         <TitleRow title={cadence.title} date={date} dimmed={isCompleted} />
         <span className="flex items-center justify-between gap-2 text-xs text-slate-400">
           {cadence.amount != null ? <Amount amount={cadence.amount} flow={cadence.flowType ?? 'outgo'} /> : <span>{cadence.frequencyMonths > 0 ? `Repeats every ${cadence.frequencyMonths} month${cadence.frequencyMonths === 1 ? '' : 's'}` : 'One-time reminder'}</span>}
-          {isCompleted && (
+          {isCompleted && canDelete && (
             <span role="button" tabIndex={0} aria-label="Delete task" onClick={(e) => { e.stopPropagation(); void handleDelete() }} onKeyDown={(e) => e.key === 'Enter' && void handleDelete()} className="shrink-0 text-slate-500 hover:text-rose-400">
               <Trash2 className="h-4 w-4" />
             </span>
@@ -339,11 +340,15 @@ interface RadarViewProps {
 
 export function RadarView({ onOpenDocument }: RadarViewProps) {
   const expiringDocuments = useLegacyDocuments(hasExpiry)
-  const { canWrite } = useLensAccess()
+  const { canWrite, space } = useLensAccess()
   const masked = usePrivacyMask()
   // Cadences are this device's own reminders (they never sync). Owner and Co-Owner can add and see them; read-only Trusted cannot.
   const ownCadences = canWrite
-  const allCadences = useLiveQuery(() => (ownCadences ? db.cadences.toArray() : []), [ownCadences])
+  // A paired vault shows its shared schedule (the owner's and Co-Owners' tasks); your own space shows your own.
+  const spaceKey = space.kind === 'external' ? space.vaultId : ''
+  const allCadences = useLiveQuery(async () => (ownCadences ? (await db.cadences.toArray()).filter((c) => (spaceKey ? c.sourceVaultId === spaceKey : !c.sourceVaultId)) : []), [ownCadences, spaceKey])
+  // A Co-Owner may delete only tasks they kept private; shared ones belong to everyone.
+  const canDeleteTask = (c: Cadence) => space.kind === 'local' || Boolean(c.isPrivate)
   const householdRecords = useHouseholdRecords()
   const householdMembers = useHouseholdMembers()
   const householdAssets = useHouseholdAssets()
@@ -415,6 +420,7 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         isEditing={editingCadenceId === item.cadence.id}
         onStartEdit={() => setEditingCadenceId(item.cadence.id)}
         onStopEdit={() => setEditingCadenceId((prev) => (prev === item.cadence.id ? null : prev))}
+        canDelete={canDeleteTask(item.cadence)}
       />
     ) : item.kind === 'household' ? (
       <HouseholdRadarRow key={item.id} entry={item.entry} onOpen={setOpenRecordId} />
@@ -496,6 +502,7 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
                   isEditing={editingCadenceId === cadence.id}
                   onStartEdit={() => setEditingCadenceId(cadence.id)}
                   onStopEdit={() => setEditingCadenceId((prev) => (prev === cadence.id ? null : prev))}
+                  canDelete={canDeleteTask(cadence)}
                 />
               ))}
               {acknowledgedDocuments.map((doc) => (
