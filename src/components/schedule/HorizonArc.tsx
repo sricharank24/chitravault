@@ -4,7 +4,9 @@ import { HORIZONS, segmentForAngle, type HorizonId } from '../../utils/horizons'
 interface Props {
   active: HorizonId
   counts: Record<HorizonId, number>
-  /** Medallion text, already formatted (and masked by the eye toggle) by the caller. */
+  /** Date window of the active horizon, e.g. "Nov 26 – Dec 25". */
+  hubWindow: string
+  /** Medallion total, already formatted (and masked by the eye toggle) by the caller; empty when there is none. */
   hubTotal: string
   hubCount: number
   hubLabel: string
@@ -12,17 +14,17 @@ interface Props {
 }
 
 const CX = 160
-const CY = 158
-const R_OUT = 150
+const CY = 145
+const R_OUT = 138
 const R_IN = 88
 const GAP = 1.4 // degrees between sectors
 
 /** Sector label lines. Always horizontal; the longer ones wrap onto two lines so they fit inside the sector. */
 const LABEL_LINES: Record<HorizonId, string[]> = {
   overdue: ['OVERDUE'],
-  d30: ['NEXT 30', 'DAYS'],
-  d90: ['NEXT 90', 'DAYS'],
-  d365: ['THIS YEAR'],
+  current: ['CURRENT', 'CYCLE'],
+  next: ['NEXT', 'CYCLE'],
+  year: ['THIS YEAR'],
 }
 
 const rad = (deg: number) => (deg * Math.PI) / 180
@@ -47,7 +49,7 @@ function sectorStyle(id: HorizonId, isActive: boolean, count: number) {
  * Obsidian watch-bezel dial: four smoked-glass sectors, fine radial ticks, a recessed medallion in the middle.
  * Tap a sector or drag across the arc; every change ticks the haptic motor.
  */
-export function HorizonArc({ active, counts, hubTotal, hubCount, hubLabel, onSelect }: Props) {
+export function HorizonArc({ active, counts, hubWindow, hubTotal, hubCount, hubLabel, onSelect }: Props) {
   const svg = useRef<SVGSVGElement>(null)
   const dragging = useRef(false)
   const last = useRef<HorizonId>(active)
@@ -72,6 +74,10 @@ export function HorizonArc({ active, counts, hubTotal, hubCount, hubLabel, onSel
     pick(HORIZONS[segmentForAngle(angle)].id)
   }
 
+  // "Nov 26 – Dec 25 • ₹4,31,801" on one line when it fits the medallion, otherwise window and total on two.
+  const joined = hubTotal ? `${hubWindow} • ${hubTotal}` : hubWindow
+  const sub = joined.length <= 27 ? [joined] : [hubWindow, hubTotal].filter(Boolean)
+
   const activeIndex = Math.max(0, HORIZONS.findIndex((h) => h.id === active))
   const orb = pt(R_OUT, 180 - (activeIndex + 0.5) * 45)
 
@@ -83,14 +89,14 @@ export function HorizonArc({ active, counts, hubTotal, hubCount, hubLabel, onSel
   }
 
   // Medallion rim: the top half of the circle, in champagne gold.
-  const [rx1, ry1] = pt(R_IN - 10, 180)
-  const [rx2, ry2] = pt(R_IN - 10, 0)
+  const [rx1, ry1] = pt(R_IN - 8, 180)
+  const [rx2, ry2] = pt(R_IN - 8, 0)
 
   return (
     <div className="relative mx-auto w-full max-w-[380px] select-none" style={{ background: 'radial-gradient(70% 80% at 50% 100%, rgba(226, 184, 102, 0.07) 0%, rgba(226, 184, 102, 0) 70%)' }}>
       <svg
         ref={svg}
-        viewBox="0 0 320 172"
+        viewBox="0 0 320 152"
         role="slider"
         tabIndex={0}
         aria-label="Schedule time window"
@@ -159,16 +165,20 @@ export function HorizonArc({ active, counts, hubTotal, hubCount, hubLabel, onSel
         <circle cx={orb[0]} cy={orb[1]} r={5} fill="#F2D28B" filter="url(#kosh-orb-glow)" pointerEvents="none" />
 
         {/* Recessed medallion. */}
-        <circle cx={CX} cy={CY} r={R_IN - 10} fill="url(#kosh-medallion)" pointerEvents="none" />
-        <path d={`M ${rx1} ${ry1} A ${R_IN - 10} ${R_IN - 10} 0 0 1 ${rx2} ${ry2}`} fill="none" stroke="rgba(226, 184, 102, 0.38)" strokeWidth={1} pointerEvents="none" />
-        <text x={CX} y={CY - 52} textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="1.2" fill="#F2D28B" pointerEvents="none">
+        <circle cx={CX} cy={CY} r={R_IN - 8} fill="url(#kosh-medallion)" pointerEvents="none" />
+        <path d={`M ${rx1} ${ry1} A ${R_IN - 8} ${R_IN - 8} 0 0 1 ${rx2} ${ry2}`} fill="none" stroke="rgba(226, 184, 102, 0.38)" strokeWidth={1} pointerEvents="none" />
+        <text x={CX} y={CY - 54} textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="1.2" fill="#F2D28B" pointerEvents="none">
           {hubLabel}
         </text>
-        <text x={CX} y={CY - 22} textAnchor="middle" fontSize="28" fontWeight="700" fill="#E2B866" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
+        <text x={CX} y={CY - 27} textAnchor="middle" fontSize="26" fontWeight="700" fill="#E2B866" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
           {hubCount}
         </text>
-        <text x={CX} y={CY - 4} textAnchor="middle" fontSize="12" fill="#94A3B8" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
-          {hubTotal}
+        <text textAnchor="middle" fontSize="11" fill="#94A3B8" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
+          {sub.map((line, n) => (
+            <tspan key={n} x={CX} y={CY - 10 + n * 12}>
+              {line}
+            </tspan>
+          ))}
         </text>
       </svg>
     </div>

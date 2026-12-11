@@ -10,6 +10,9 @@ import { LockScreen } from './components/LockScreen';
 import { ReloadPrompt } from './components/ReloadPrompt';
 import { useAuthSession } from './utils/useAuthSession';
 import { WelcomeModal } from './components/onboarding/WelcomeModal';
+import { WhoIsUsingPrompt } from './components/onboarding/WhoIsUsingPrompt';
+import { db } from './db';
+import { getActiveSpaceId, LOCAL_SPACE, setActiveSpaceId } from './utils/vaultSpace';
 import { IntentFork } from './components/onboarding/IntentFork';
 import { LinkModal } from './components/settings/SharePairPanel';
 import { isPinConfigured } from './utils/auth';
@@ -54,6 +57,23 @@ export const App: React.FC = () => {
   const intentDone = useIntentDone();
   const welcomeVisible = useWelcomeTourVisible();
   const [linkOpen, setLinkOpen] = useState(false);
+
+  // A Co-Owner's device with nothing of its own opens on the vault it was invited to, on its member profile.
+  useEffect(() => {
+    if (isLocked || getActiveSpaceId() !== LOCAL_SPACE) return;
+    let live = true;
+    void (async () => {
+      const [own, vaults] = await Promise.all([
+        db.household_records.filter((r) => !r.sourceVaultId && !r.isSample).count(),
+        db.paired_vaults.filter((v) => v.role === 'co_owner').toArray(),
+      ]);
+      const target = vaults.find((v) => v.linkedMemberId) ?? vaults[0];
+      if (live && own === 0 && target && getActiveSpaceId() === LOCAL_SPACE) setActiveSpaceId(target.vaultId);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [isLocked]);
 
   // On vault unlock: ask the browser not to evict our storage, and keep paired vaults in sync in the background.
   useEffect(() => {
@@ -159,6 +179,7 @@ export const App: React.FC = () => {
         />
       )}
       {!isLocked && intentDone && !linkOpen && welcomeVisible && <WelcomeModal />}
+      {!isLocked && intentDone && <WhoIsUsingPrompt />}
       {!isLocked && linkOpen && <LinkModal onClose={() => setLinkOpen(false)} />}
 
       {/* Mobile-First Container */}

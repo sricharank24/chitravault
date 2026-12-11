@@ -21,7 +21,7 @@ export async function completePairing(imported: ImportedPairing, rawLabel: strin
   const taken = new Set((await db.paired_vaults.toArray()).filter((v) => v.vaultId !== imported.vaultId).map((v) => v.label))
   let label = rawLabel.trim()
   for (let n = 2; taken.has(label); n++) label = `${rawLabel.trim()} (${n})`
-  await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairingId: imported.pairingId, pairedAt: Date.now() })
+  await db.paired_vaults.put({ vaultId: imported.vaultId, label, role: imported.role, cryptoKey: imported.cryptoKey, pairingId: imported.pairingId, linkedMemberId: imported.linkedMemberId, linkedMemberName: imported.linkedMemberName, pairedAt: Date.now() })
   setSyncing(true)
   let pulled = false
   try {

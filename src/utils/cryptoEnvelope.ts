@@ -96,6 +96,17 @@ export function cleanVaultName(raw: unknown): string | undefined {
   return cleaned || undefined
 }
 
+/** A member id from a scanned code is untrusted: only a plain id shape is accepted. */
+export function cleanMemberId(raw: unknown): string | undefined {
+  return typeof raw === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(raw) ? raw : undefined
+}
+
+/** Which household member (or just a label) a Co-Owner invite was issued to. */
+export interface LinkedMember {
+  id?: string
+  name?: string
+}
+
 export interface PairingBundle {
   /** `KOSH1.` + base64url(JSON { v, vaultId, role, key }). Meant to be shown once as a QR code (Track E3). */
   pairingPayload: string
@@ -113,6 +124,7 @@ export async function generatePairingBundle(
   vaultId: string = getOrCreateVaultId(),
   vaultName?: string,
   pairingId?: string,
+  linked?: LinkedMember,
 ): Promise<PairingBundle> {
   if (!isRole(role)) throw new EnvelopeError('Unknown pairing role.')
   const extractable = await crypto.subtle.generateKey(aesKeyAlgorithm, true, ['encrypt', 'decrypt'])
@@ -121,7 +133,7 @@ export async function generatePairingBundle(
     // `vaultName` is display-only (it lets the other device label this vault); it is not part of the key.
     const name = cleanVaultName(vaultName)
     const pairingPayload =
-      PAIRING_PREFIX + toBase64Url(encoder.encode(JSON.stringify({ v: ENVELOPE_VERSION, vaultId, role, key: toBase64Url(raw), ...(name ? { vaultName: name } : {}), ...(cleanPairingId(pairingId) ? { pairingId: cleanPairingId(pairingId) } : {}) })))
+      PAIRING_PREFIX + toBase64Url(encoder.encode(JSON.stringify({ v: ENVELOPE_VERSION, vaultId, role, key: toBase64Url(raw), ...(name ? { vaultName: name } : {}), ...(cleanPairingId(pairingId) ? { pairingId: cleanPairingId(pairingId) } : {}), ...(role === 'co_owner' && cleanMemberId(linked?.id) ? { linkedMemberId: cleanMemberId(linked?.id) } : {}), ...(role === 'co_owner' && cleanVaultName(linked?.name) ? { linkedMemberName: cleanVaultName(linked?.name) } : {}) })))
     const cryptoKey = await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt'])
     return { pairingPayload, cryptoKey }
   } finally {
@@ -136,6 +148,9 @@ export interface ImportedPairing {
   vaultName?: string
   /** Identifies this pairing's relay mailbox; absent on codes made before Track E4 (those cannot sync and must be re-paired). */
   pairingId?: string
+  /** Co-Owner invites only: the member profile this device belongs to (owner's canonical id) and a display name. */
+  linkedMemberId?: string
+  linkedMemberName?: string
   /** Non-extractable: once stored on the paired device the key material cannot be read back out. */
   cryptoKey: CryptoKey
 }
@@ -155,7 +170,7 @@ export async function importPairingBundle(pairingPayload: string): Promise<Impor
   const raw = fromBase64Url(key)
   try {
     if (raw.length !== KEY_BYTES) throw new EnvelopeError('Pairing key has the wrong length.')
-    return { vaultId, role, vaultName: cleanVaultName(parsed.vaultName), pairingId: cleanPairingId(parsed.pairingId), cryptoKey: await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt']) }
+    return { vaultId, role, vaultName: cleanVaultName(parsed.vaultName), pairingId: cleanPairingId(parsed.pairingId), ...(role === 'co_owner' ? { linkedMemberId: cleanMemberId(parsed.linkedMemberId), linkedMemberName: cleanVaultName(parsed.linkedMemberName) } : {}), cryptoKey: await crypto.subtle.importKey('raw', raw, aesKeyAlgorithm, false, ['encrypt', 'decrypt']) }
   } finally {
     raw.fill(0)
   }

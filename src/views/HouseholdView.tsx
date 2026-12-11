@@ -11,6 +11,7 @@ import { ShieldAccordion } from '../components/household/ShieldAccordion'
 import { RecordDrawer } from '../components/household/RecordDrawer'
 import { AddEntityModal } from '../components/household/AddEntityModal'
 import { useHouseholdAssets, useHouseholdMembers, useHouseholdRecords, useLensAccess } from '../utils/personaLens'
+import { scopeId } from '../utils/spaceIds'
 import { recordsForMember } from '../utils/floater'
 import { ROLE_LABELS, scoreTone, sectionsFor, type OwnerKind } from '../components/household/householdConfig'
 
@@ -32,7 +33,7 @@ export function HouseholdView() {
   const members = useHouseholdMembers()
   const assets = useHouseholdAssets()
   const records = useHouseholdRecords()
-  const { lens, canWrite, canExport, isLocalSpace } = useLensAccess()
+  const { lens, canWrite, canExport, isLocalSpace, space } = useLensAccess()
   const { requestExport, dialog: exportDialog } = useVaultExport()
   // Scores, gaps and "missing document" prompts are for people who can act on them; the Trusted viewer only reads shared records.
   const showReadiness = canWrite
@@ -76,7 +77,9 @@ export function HouseholdView() {
   // With no member to fall back on (e.g. Trusted sees only an asset), the first asset is shown instead of an empty page.
   const selectedAsset = assetList.find((a) => a.id === selectedId) ?? (memberList.length === 0 ? assetList[0] : undefined)
   // Nothing (valid) selected: fall back to the primary member, else the first one.
-  const activeMember = selectedAsset ? undefined : (selectedMember ?? memberList[0])
+  // A Co-Owner device opens on the member it was invited as, not on the owner's profile.
+  const linkedMember = space.kind === 'external' && space.linkedMemberId ? memberList.find((m) => m.id === scopeId(space.vaultId, space.linkedMemberId as string)) : undefined
+  const activeMember = selectedAsset ? undefined : (selectedMember ?? linkedMember ?? memberList[0])
   const activeId = selectedAsset?.id ?? activeMember?.id
   const report = activeId ? reports.get(activeId) : undefined
   const entityRecords = (activeId && recordsByOwner.get(activeId)) || []

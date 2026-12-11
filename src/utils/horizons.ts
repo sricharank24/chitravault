@@ -1,38 +1,79 @@
-/** Track A6: the four Vault Horizons the Schedule dial is split into. Pure, so it is easy to reason about. */
-export type HorizonId = 'overdue' | 'd30' | 'd90' | 'd365'
+import { getCurrentCycleWindow, getNextCycleWindow, formatCycleRange } from './radarCycles'
+
+/**
+ * Track A6: the four Vault Horizons of the Schedule dial, anchored to the household's Billing Cycle Start Day.
+ * overdue: strictly before today. current: today through the end of the active cycle. next: the following cycle.
+ * year: the rest of the calendar year of the next cycle's end. Anything later is `beyond` and not listed.
+ */
+export type HorizonId = 'overdue' | 'current' | 'next' | 'year'
 
 export interface Horizon {
   id: HorizonId
   label: string
-  short: string
 }
 
 export const HORIZONS: Horizon[] = [
-  { id: 'overdue', label: 'Overdue', short: 'OVERDUE' },
-  { id: 'd30', label: 'Next 30 Days', short: '30 D' },
-  { id: 'd90', label: 'Next 90 Days', short: '90 D' },
-  { id: 'd365', label: 'This Year (365 Days)', short: '365 D' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'current', label: 'Current Cycle' },
+  { id: 'next', label: 'Next Cycle' },
+  { id: 'year', label: 'This Year' },
 ]
 
-const MS_PER_DAY = 86_400_000
-
-/** Whole calendar days from `now` (local midnight) to a YYYY-MM-DD date. Negative = past. */
-export function daysFromToday(iso: string, now: Date = new Date()): number {
-  const [y, m, d] = iso.split('-').map(Number)
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / MS_PER_DAY)
+export interface HorizonWindows {
+  todayIso: string
+  currentStart: string
+  currentEnd: string
+  nextStart: string
+  nextEnd: string
+  yearStart: string
+  yearEnd: string
 }
 
-/**
- * overdue: before today. d30: today..30. d90: 31..90. d365: 91..365. Anything later is `beyond`,
- * deliberately not a horizon (reachable only through the "Beyond 365d" pill).
- */
-export function horizonOf(days: number): HorizonId | 'beyond' {
-  if (days < 0) return 'overdue'
-  if (days <= 30) return 'd30'
-  if (days <= 90) return 'd90'
-  if (days <= 365) return 'd365'
+const dayAfter = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const next = new Date(y, m - 1, d + 1)
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`
+}
+
+export function buildWindows(anchorDay: number, today: Date = new Date()): HorizonWindows {
+  const current = getCurrentCycleWindow(anchorDay, today)
+  const next = getNextCycleWindow(anchorDay, today)
+  // Dec 31 of the year the next cycle ends in: once that cycle runs into January, "this year" is the upcoming year.
+  const yearEnd = `${next.endIso.slice(0, 4)}-12-31`
+  return {
+    todayIso: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
+    currentStart: current.startIso,
+    currentEnd: current.endIso,
+    nextStart: next.startIso,
+    nextEnd: next.endIso,
+    yearStart: dayAfter(next.endIso),
+    yearEnd,
+  }
+}
+
+export function horizonOf(dueIso: string, w: HorizonWindows): HorizonId | 'beyond' {
+  if (dueIso < w.todayIso) return 'overdue'
+  if (dueIso <= w.currentEnd) return 'current'
+  if (dueIso <= w.nextEnd) return 'next'
+  if (dueIso <= w.yearEnd) return 'year'
   return 'beyond'
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const short = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`
+
+/** The date window shown under a horizon's count, e.g. "Nov 26 – Dec 25". */
+export function windowLabel(id: HorizonId, w: HorizonWindows): string {
+  switch (id) {
+    case 'overdue':
+      return `Before ${short(w.todayIso)}`
+    case 'current':
+      return formatCycleRange({ startIso: w.currentStart, endIso: w.currentEnd })
+    case 'next':
+      return formatCycleRange({ startIso: w.nextStart, endIso: w.nextEnd })
+    case 'year':
+      return `${short(w.yearStart)} – ${short(w.yearEnd)}`
+  }
 }
 
 /** Segment index (0..3) for a pointer angle in degrees on the upper half circle: 180 = far left, 0 = far right. */

@@ -56,9 +56,12 @@ export interface PairedVaultInfo {
   role: SyncRole
   pairedAt: number
   lastSyncedAt?: number
+  linkedMemberId?: string
+  linkedMemberName?: string
+  linkedMemberPrompted?: boolean
 }
 
-export type VaultSpace = { kind: 'local' } | { kind: 'external'; vaultId: string; label: string; role: SyncRole }
+export type VaultSpace = { kind: 'local' } | { kind: 'external'; vaultId: string; label: string; role: SyncRole; linkedMemberId?: string; linkedMemberPrompted?: boolean }
 
 export const ROLE_NAME: Record<SyncRole, string> = { co_owner: 'Co-Owner', trusted_viewer: 'Trusted' }
 
@@ -66,7 +69,7 @@ export const ROLE_NAME: Record<SyncRole, string> = { co_owner: 'Co-Owner', trust
 export function usePairedVaults(): PairedVaultInfo[] | undefined {
   return useLiveQuery(async () => {
     const rows = await db.paired_vaults.toArray()
-    return rows.map(({ vaultId, label, role, pairedAt, lastSyncedAt }) => ({ vaultId, label, role, pairedAt, lastSyncedAt })).sort((a, b) => a.pairedAt - b.pairedAt)
+    return rows.map(({ vaultId, label, role, pairedAt, lastSyncedAt, linkedMemberId, linkedMemberName, linkedMemberPrompted }) => ({ vaultId, label, role, pairedAt, lastSyncedAt, linkedMemberId, linkedMemberName, linkedMemberPrompted })).sort((a, b) => a.pairedAt - b.pairedAt)
   }, [])
 }
 
@@ -83,8 +86,10 @@ export function useVaultSpace(): VaultSpace {
   const vaultId = found?.vaultId ?? (loadingExternal ? id : undefined)
   const label = found?.label ?? ''
   const role: SyncRole = found?.role ?? 'trusted_viewer'
+  const linkedMemberId = found?.linkedMemberId
+  const linkedMemberPrompted = found?.linkedMemberPrompted
   // Stable identity: consumers use the space as a memo / effect dependency.
-  return useMemo<VaultSpace>(() => (vaultId === undefined ? { kind: 'local' } : { kind: 'external', vaultId, label, role }), [vaultId, label, role])
+  return useMemo<VaultSpace>(() => (vaultId === undefined ? { kind: 'local' } : { kind: 'external', vaultId, label, role, linkedMemberId, linkedMemberPrompted }), [vaultId, label, role, linkedMemberId, linkedMemberPrompted])
 }
 
 /** `sourceVaultId` to stamp on anything written in this space (undefined for the local household). */

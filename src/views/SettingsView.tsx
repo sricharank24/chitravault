@@ -5,6 +5,7 @@ import { SyncPanel } from '../components/settings/SyncPanel'
 import { SharePairPanel } from '../components/settings/SharePairPanel'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { resetAllHints } from '../components/common/FeatureHintBanner'
+import { formatCycleRange, getCurrentCycleWindow, getStoredAnchorDay, ordinalSuffix, setStoredAnchorDay } from '../utils/radarCycles'
 import { replayWelcomeTour } from '../utils/welcomeTour'
 import { BackupPanel } from '../components/settings/BackupPanel'
 import {
@@ -74,6 +75,33 @@ function AccessGuide() {
   )
 }
 
+/** The day each billing cycle starts (salary / card cycle). The Schedule dial's Current and Next Cycle follow it. */
+function CycleStartDay() {
+  const [day, setDay] = useState(getStoredAnchorDay)
+  return (
+    <div className="flex items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-900/90 px-3 py-2">
+      <span className="min-w-0">
+        <label htmlFor="cycle-start-day" className="block font-mono text-[11px] font-bold tracking-wider text-zinc-300">BILLING CYCLE START DAY</label>
+        <span role="status" className="block font-mono text-[11px] text-[#E2B866]">Active cycle: {formatCycleRange(getCurrentCycleWindow(day))}</span>
+      </span>
+      <select
+        id="cycle-start-day"
+        value={day}
+        onChange={(e) => {
+          const next = Number(e.target.value)
+          setDay(next)
+          setStoredAnchorDay(next)
+        }}
+        className="h-11 shrink-0 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-[#E2B866] focus:outline-none"
+      >
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={d}>{d}{ordinalSuffix(d)}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 const HOW_IT_WORKS: { term: string; text: string }[] = [
   { term: 'Local storage', text: 'Everything, including photos and PDFs, stays on this device. Only encrypted sync envelopes leave it, and only for people you pair.' },
   { term: 'Add and find', text: 'Household tab: pick a person or asset, open a section and tap + to add. Tap Copy on a record to copy its number.' },
@@ -126,6 +154,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Preferences</h2>
+        <CycleStartDay />
         <SwitchRow
           label="HAPTIC VIBRATION"
           hint={hapticSupported ? 'Pulse when a task is neutralized.' : 'Not supported by this browser or device.'}

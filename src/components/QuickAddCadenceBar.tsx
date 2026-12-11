@@ -16,7 +16,7 @@ export const FREQUENCY_OPTIONS: { label: string; months: number }[] = [
 ]
 
 export const cadenceInputClass =
-  'rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#E2B866] focus:outline-none'
+  'block w-full min-w-0 max-w-full rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#E2B866] focus:outline-none'
 
 const inputClass = cadenceInputClass
 
@@ -72,7 +72,7 @@ export function QuickAddCadenceBar() {
       <button
         type="button"
         onClick={() => setIsExpanded(true)}
-        className="w-full rounded-xl border border-white/10 bg-[#0F131C] px-3.5 py-3 text-left text-sm text-slate-500 transition active:border-[#E2B866]/40 touch-manipulation"
+        className="block w-full rounded-xl border border-white/10 bg-[#0F131C] px-3.5 py-2.5 text-left text-sm text-slate-500 transition active:border-[#E2B866]/40 touch-manipulation"
       >
         + Add a reminder or task...
       </button>
@@ -89,7 +89,7 @@ export function QuickAddCadenceBar() {
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={handleTitleKeyDown}
           placeholder="Reminder or task title"
-          className={`flex-1 ${inputClass}`}
+          className={`min-w-0 flex-1 ${inputClass}`}
         />
         <button
           type="button"

@@ -17,7 +17,8 @@ import { addMonthsIso, todayIso } from '../utils/cadenceDates'
 import { downloadIcs } from '../utils/ics'
 import { FeatureHintBanner } from '../components/common/FeatureHintBanner'
 import { HorizonArc } from '../components/schedule/HorizonArc'
-import { daysFromToday, horizonOf, HORIZONS, type HorizonId } from '../utils/horizons'
+import { buildWindows, horizonOf, HORIZONS, windowLabel, type HorizonId } from '../utils/horizons'
+import { getStoredAnchorDay } from '../utils/radarCycles'
 
 type SavedCadence = Cadence & { id: number }
 
@@ -58,7 +59,7 @@ function CardShell({ children, footer }: { children: React.ReactNode; footer: Re
   return (
     <article className="sched-card">
       {children}
-      <div className="mt-2.5 border-t border-white/[0.08] pt-2">{footer}</div>
+      <div className="mt-2 border-t border-white/[0.08] pt-2">{footer}</div>
     </article>
   )
 }
@@ -76,7 +77,7 @@ function TitleRow({ title, date, dimmed }: { title: string; date: string; dimmed
 function Amount({ amount, flow }: { amount: number; flow: FlowType }) {
   const masked = usePrivacyMask()
   return (
-    <span className={`font-mono text-sm font-bold tabular-nums ${flow === 'incoming' ? 'text-emerald-400' : 'text-slate-100'}`}>
+    <span className={`font-mono text-sm font-bold tabular-nums ${flow === 'incoming' ? 'text-[#34D399]' : 'text-[#E2E8F0]'}`}>
       {flow === 'incoming' ? '+' : '-'}
       {rupees(amount, masked)}
     </span>
@@ -323,8 +324,6 @@ type RadarRowItem =
   | { kind: 'document'; id: string; classificationDate: string; doc: VaultDocument }
   | { kind: 'household'; id: string; classificationDate: string; entry: HouseholdTimelineItem }
 
-type FilterId = 'all' | 'bills' | 'policies'
-
 const SUGGESTED_CADENCES: Array<Pick<Cadence, 'title' | 'category' | 'frequencyMonths'>> = [
   { title: 'Water Purifier Filter Service', category: 'appliance', frequencyMonths: 6 },
   { title: 'Monthly SIP & Mandate Audit', category: 'finance', frequencyMonths: 1 },
@@ -340,10 +339,10 @@ interface RadarViewProps {
 
 export function RadarView({ onOpenDocument }: RadarViewProps) {
   const expiringDocuments = useLegacyDocuments(hasExpiry)
-  const { canWrite, isLocalSpace } = useLensAccess()
+  const { canWrite } = useLensAccess()
   const masked = usePrivacyMask()
-  // Cadences are this device's own tasks and carry no sharing flags: a paired vault and the read-only Trusted lens never show them.
-  const ownCadences = canWrite && isLocalSpace
+  // Cadences are this device's own reminders (they never sync). Owner and Co-Owner can add and see them; read-only Trusted cannot.
+  const ownCadences = canWrite
   const allCadences = useLiveQuery(() => (ownCadences ? db.cadences.toArray() : []), [ownCadences])
   const householdRecords = useHouseholdRecords()
   const householdMembers = useHouseholdMembers()
@@ -351,8 +350,9 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   const [openRecordId, setOpenRecordId] = useState<string | null>(null)
   const [isCompletedExpanded, setIsCompletedExpanded] = useState(false)
   const [editingCadenceId, setEditingCadenceId] = useState<number | null>(null)
-  const [horizon, setHorizon] = useState<HorizonId>('d30')
-  const [filter, setFilter] = useState<FilterId>('all')
+  const [horizon, setHorizon] = useState<HorizonId>('current')
+  // The Billing Cycle Start Day lives in Settings; read when the tab opens.
+  const [anchorDay] = useState(getStoredAnchorDay)
 
   const today = todayIso()
   // Only one-time tasks are archived when completed; a recurring task rolls to its next date and stays.
@@ -380,18 +380,10 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
     ...visibleTimeline.map((entry) => ({ kind: 'household' as const, id: entry.id, classificationDate: entry.classificationDate, entry })),
   ]
 
-  const now = new Date()
+  const windows = buildWindows(anchorDay)
   const dueDateOf = (item: RadarRowItem) => (item.kind === 'cadence' ? item.cadence.nextDueDate : item.kind === 'document' ? (item.doc.expiryDate as string) : item.entry.expiryDate)
-  const inHorizon = (item: RadarRowItem, id: HorizonId) => horizonOf(daysFromToday(dueDateOf(item), now)) === id
-  const matchesFilter = (item: RadarRowItem, f: FilterId) => f === 'all' || (f === 'bills') === (item.kind === 'cadence')
-  const counts = Object.fromEntries(HORIZONS.map((h) => [h.id, activeItems.filter((i) => inHorizon(i, h.id) && matchesFilter(i, filter)).length])) as Record<HorizonId, number>
-  const horizonItems = activeItems.filter((i) => inHorizon(i, horizon))
-  const pillCounts: Record<FilterId, number> = {
-    all: horizonItems.length,
-    bills: horizonItems.filter((i) => i.kind === 'cadence').length,
-    policies: horizonItems.filter((i) => i.kind !== 'cadence').length,
-  }
-  const deckItems = horizonItems.filter((i) => matchesFilter(i, filter)).sort((a, b) => dueDateOf(a).localeCompare(dueDateOf(b)))
+  const counts = Object.fromEntries(HORIZONS.map((h) => [h.id, activeItems.filter((i) => horizonOf(dueDateOf(i), windows) === h.id).length])) as Record<HorizonId, number>
+  const deckItems = activeItems.filter((i) => horizonOf(dueDateOf(i), windows) === horizon).sort((a, b) => dueDateOf(a).localeCompare(dueDateOf(b)))
   const dueTotal = deckItems.reduce((sum, item) => {
     const cash = item.kind === 'cadence' ? (item.cadence.amount ? { amount: item.cadence.amount, flow: item.cadence.flowType ?? 'outgo' } : null) : item.kind === 'document' ? getDocumentCashflow(item.doc) : null
     return cash && cash.flow !== 'incoming' ? sum + cash.amount : sum
@@ -428,20 +420,18 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
     )
   }
 
-  const pills: { id: FilterId; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'bills', label: 'Bills & EMIs' },
-    { id: 'policies', label: 'Policies & IDs' },
-  ]
-
   return (
     <div className="flex w-full max-w-md flex-col gap-4 overflow-x-hidden text-left">
-      <h1 className="scroll-mt-32 text-xl font-bold tracking-tight text-white">Schedule &amp; Renewals</h1>
-      <FeatureHintBanner id="schedule_tab">Renewals from your records appear here automatically. Drag the dial to change the time window.</FeatureHintBanner>
+      <div>
+        <h1 className="scroll-mt-32 whitespace-nowrap text-lg font-bold tracking-tight text-white">Schedule</h1>
+        {ownCadences && (
+          <div className="mt-2 mb-1">
+            <QuickAddCadenceBar />
+          </div>
+        )}
+      </div>
 
-      {ownCadences && <QuickAddCadenceBar />}
-
-      <section className="flex flex-col gap-4 text-left">
+      <section className="flex flex-col gap-3 text-left">
         {allCadences === undefined && <p className="py-6 text-left text-sm text-slate-500">Loading…</p>}
 
         {isEmpty && ownCadences && (
@@ -458,26 +448,13 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
           counts={counts}
           hubLabel={(HORIZONS.find((h) => h.id === horizon)?.label ?? '').toUpperCase()}
           hubCount={deckItems.length}
-          hubTotal={dueTotal > 0 ? rupees(dueTotal, masked) : '—'}
+          hubWindow={windowLabel(horizon, windows)}
+          hubTotal={dueTotal > 0 ? rupees(dueTotal, masked) : ''}
           onSelect={setHorizon}
         />
 
-        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Filter by type">
-          {pills.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={filter === p.id}
-              onClick={() => setFilter(p.id)}
-              className={`min-h-10 whitespace-nowrap rounded-full border px-1.5 text-[11px] font-semibold tabular-nums touch-manipulation ${filter === p.id ? 'border-[#E2B866] bg-[#E2B866]/15 text-[#F2D28B]' : 'border-white/10 bg-[#11151F] text-slate-400'}`}
-            >
-              {p.label} ({pillCounts[p.id]})
-            </button>
-          ))}
-        </div>
-
         {deckItems.length === 0 && !isEmpty && (
-          <p className="sched-card text-center text-sm text-slate-500">Nothing due in this window{filter === 'all' ? '' : ' for this filter'}.</p>
+          <p className="sched-card text-center text-sm text-slate-500">Nothing due in this window.</p>
         )}
 
         <div className="flex flex-col gap-3">{deckItems.map(renderRow)}</div>
@@ -513,6 +490,8 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
           )}
         </section>
       )}
+
+      <FeatureHintBanner id="schedule_tab">Renewals from your records appear here automatically. Drag the dial to switch between cycles.</FeatureHintBanner>
 
       {openRecordId !== null &&
         (() => {

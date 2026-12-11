@@ -220,6 +220,11 @@ export interface PairedVault {
   pairingId?: string
   /** Authorises this device's writes to the Co-Owner upstream mailbox (Co-Owner vaults only). */
   upstreamToken?: string
+  /** Co-Owner device: the member (owner's canonical id, not namespaced) and name this device was invited as. */
+  linkedMemberId?: string
+  linkedMemberName?: string
+  /** True once the "Who's using this device?" fallback has been answered or skipped. */
+  linkedMemberPrompted?: boolean
   /** Ids written by the last pull, so a later pull can remove what the owner deleted without touching rows created here. */
   syncedIds?: { members: string[]; assets: string[]; records: string[] }
   pairedAt: number
@@ -237,6 +242,9 @@ export interface IssuedPairing {
   cryptoKey: CryptoKey
   /** Random secret that authorises writes to this pairing's relay mailbox (the relay stores only its hash). Absent on pre-E4 rows, which cannot sync. */
   writeToken?: string
+  /** Co-Owner invites: who the owner said it was for. */
+  linkedMemberId?: string
+  linkedMemberName?: string
   pairedAt: number
   lastSyncedAt?: number
 }

@@ -46,6 +46,9 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
   // What the other device will call this vault; starts as "<your name>'s Vault" and can be changed before generating.
   const [vaultName, setVaultName] = useState('')
   const [role, setRole] = useState<SyncRole>('co_owner')
+  // Co-Owner invites are bound to a household member so their device opens on their own profile ('' = just a label).
+  const [forMember, setForMember] = useState('')
+  const ownMembers = useLiveQuery(async () => (await db.household_members.filter((m) => !m.sourceVaultId && !m.isSample).toArray()).map(({ id, name }) => ({ id, name })), [])
   const [payload, setPayload] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,9 +82,11 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
       const vaultId = getOrCreateVaultId()
       // The pairing id travels in the code and names this person's relay mailbox; the write token stays on this device.
       const pairingId = crypto.randomUUID()
-      const bundle = await generatePairingBundle(role, vaultId, vaultName, pairingId)
+      const member = role === 'co_owner' ? ownMembers?.find((m) => m.id === forMember) : undefined
+      const linked = role === 'co_owner' ? { id: member?.id, name: member?.name ?? label.trim() } : undefined
+      const bundle = await generatePairingBundle(role, vaultId, vaultName, pairingId, linked)
       // The owner keeps the (non-extractable) key too: it encrypts the envelopes pushed to this person.
-      await db.issued_pairings.add({ pairingId, vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, writeToken: newWriteToken(), pairedAt: Date.now() })
+      await db.issued_pairings.add({ pairingId, vaultId, label: label.trim(), role, cryptoKey: bundle.cryptoKey, writeToken: newWriteToken(), linkedMemberId: linked?.id, linkedMemberName: linked?.name, pairedAt: Date.now() })
       setPayload(bundle.pairingPayload)
       void runSilentSync() // so the new device finds data waiting when it scans
     } catch {
@@ -139,6 +144,26 @@ function GenerateModal({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+          {role === 'co_owner' && (
+            <label className="flex flex-col gap-1 text-xs text-zinc-400">
+              This invite is for
+              <select
+                value={forMember}
+                onChange={(e) => {
+                  setForMember(e.target.value)
+                  const picked = ownMembers?.find((m) => m.id === e.target.value)
+                  if (picked && !label.trim()) setLabel(picked.name)
+                }}
+                className={field}
+              >
+                <option value="">Someone else (use the name above)</option>
+                {ownMembers?.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+              <span className="text-[11px] text-zinc-500">Their device will open on this profile.</span>
+            </label>
+          )}
           {error && <p role="alert" className="font-mono text-[11px] text-rose-400">{error}</p>}
           <button type="button" onClick={generate} disabled={busy} className={primary}>
             {busy ? 'Generating…' : 'Generate QR'}
