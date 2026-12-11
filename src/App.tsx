@@ -10,6 +10,9 @@ import { LockScreen } from './components/LockScreen';
 import { ReloadPrompt } from './components/ReloadPrompt';
 import { useAuthSession } from './utils/useAuthSession';
 import { WelcomeModal } from './components/onboarding/WelcomeModal';
+import { BiometricOffer } from './components/onboarding/BiometricOffer';
+import { hasBiometricCredential, isBiometricsAvailable } from './utils/auth';
+import { PAIRING_COMPLETE_EVENT } from './utils/pairingFlow';
 import { WhoIsUsingPrompt } from './components/onboarding/WhoIsUsingPrompt';
 import { db } from './db';
 import { getActiveSpaceId, LOCAL_SPACE, setActiveSpaceId } from './utils/vaultSpace';
@@ -57,6 +60,29 @@ export const App: React.FC = () => {
   const intentDone = useIntentDone();
   const welcomeVisible = useWelcomeTourVisible();
   const [linkOpen, setLinkOpen] = useState(false);
+
+  // Offer Face / fingerprint unlock once per device after a PIN unlock or a new pairing; "Not now" is remembered.
+  const [bioOffer, setBioOffer] = useState(false);
+  useEffect(() => {
+    const maybeOffer = async (force: boolean) => {
+      if (hasBiometricCredential() || !isPinConfigured() || !(await isBiometricsAvailable())) return;
+      let declined = false;
+      try {
+        declined = localStorage.getItem('kosh_biometric_offer_declined') === '1';
+      } catch {
+        // Storage unavailable: offer anyway.
+      }
+      if (force || !declined) setBioOffer(true);
+    };
+    const onPaired = () => void maybeOffer(true);
+    window.addEventListener(PAIRING_COMPLETE_EVENT, onPaired);
+    // Delay a little so it does not collide with the intent / welcome screens.
+    const timer = isLocked ? undefined : setTimeout(() => void maybeOffer(false), 2500);
+    return () => {
+      window.removeEventListener(PAIRING_COMPLETE_EVENT, onPaired);
+      clearTimeout(timer);
+    };
+  }, [isLocked]);
 
   // A Co-Owner's device with nothing of its own opens on the vault it was invited to, on its member profile.
   useEffect(() => {
@@ -180,6 +206,20 @@ export const App: React.FC = () => {
       )}
       {!isLocked && intentDone && !linkOpen && welcomeVisible && <WelcomeModal />}
       {!isLocked && intentDone && <WhoIsUsingPrompt />}
+      {!isLocked && bioOffer && (
+        <BiometricOffer
+          onDone={(enrolled) => {
+            if (!enrolled) {
+              try {
+                localStorage.setItem('kosh_biometric_offer_declined', '1');
+              } catch {
+                // ignore
+              }
+            }
+            setBioOffer(false);
+          }}
+        />
+      )}
       {!isLocked && linkOpen && <LinkModal onClose={() => setLinkOpen(false)} />}
 
       {/* Mobile-First Container */}

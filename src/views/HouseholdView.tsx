@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { BackupReminder, QuickStartCard, SampleBanner } from '../components/household/HouseholdBanners'
 import { useVaultExport } from '../components/settings/useVaultExport'
 import { IosInstallBanner } from '../components/common/IosInstallBanner'
-import { Pencil, ShieldAlert } from 'lucide-react'
+import { ChevronRight, Pencil, ShieldAlert } from 'lucide-react'
+import { CriticalGapsSheet, type GapGroup } from '../components/household/CriticalGapsSheet'
 import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecord } from '../types/household'
 import { auditAssetReadiness, auditMemberReadiness, getAgeInYears, type AuditGap, type ReadinessReport } from '../utils/readinessEngine'
 import { MemberAvatarStrip } from '../components/household/MemberAvatarStrip'
@@ -41,6 +42,7 @@ export function HouseholdView() {
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [entityModal, setEntityModal] = useState<EntityModalState>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [gapsOpen, setGapsOpen] = useState(false)
   const showToast = (message: string) => {
     setToast(message)
     setTimeout(() => setToast(null), 2500)
@@ -104,19 +106,29 @@ export function HouseholdView() {
 
   const gapsFor = (categories: HouseholdCategory[]) => (showReadiness ? (report?.gaps ?? []) : []).filter((g) => categories.includes(g.category) && g.severity !== 'recommended')
 
-  const resolveGap = (gap: AuditGap) => {
-    if (!activeId || !canWrite) return
-    if (gap.subType === 'blood_group' && activeMember) return setEntityModal({ type: 'member', existing: activeMember })
+  /** Opens the edit form (blood group) or the record form (existing record, else a new one pre-selected for this gap) for `ownerId`. */
+  const resolveGapFor = (ownerId: string, gap: AuditGap) => {
+    if (!canWrite) return
+    const member = memberList.find((m) => m.id === ownerId)
+    if (gap.subType === 'blood_group' && member) return setEntityModal({ type: 'member', existing: member })
+    const owned = recordsByOwner.get(ownerId) ?? []
     const nomineeRecordId = gap.id.split(':nominee:')[1]
     const existing =
-      entityRecords.find((r) => r.id === nomineeRecordId) ??
+      owned.find((r) => r.id === nomineeRecordId) ??
       // Renewal / expiry gaps are about a record that is already on file: open it rather than adding a duplicate.
       (/renew|expired|due/i.test(gap.message)
-        ? entityRecords.find((r) => r.subType === gap.subType || (gap.subType === 'insurance' && /insur/i.test(`${r.subType} ${r.title}`)))
+        ? owned.find((r) => r.subType === gap.subType || (gap.subType === 'insurance' && /insur/i.test(`${r.subType} ${r.title}`)))
         : undefined)
     if (existing) setDrawer({ record: existing })
-    else setDrawer({ defaults: { ownerId: activeId, category: gap.category, subType: gap.subType } })
+    else setDrawer({ defaults: { ownerId, category: gap.category, subType: gap.subType } })
   }
+  const resolveGap = (gap: AuditGap) => activeId && resolveGapFor(activeId, gap)
+
+  // Every critical gap, grouped by the member / asset it belongs to.
+  const gapGroups: GapGroup[] = [
+    ...memberList.map((m) => ({ ownerId: m.id, name: m.name, subtitle: ROLE_LABELS[m.role], gaps: (reports.get(m.id)?.gaps ?? []).filter((g) => g.severity === 'critical') })),
+    ...assetList.map((a) => ({ ownerId: a.id, name: a.name, subtitle: a.type, gaps: (reports.get(a.id)?.gaps ?? []).filter((g) => g.severity === 'critical') })),
+  ].filter((g) => g.gaps.length > 0)
 
   const age = activeMember ? getAgeInYears(activeMember.dob) : null
   const ageLabel = age === null ? 'AGE UNKNOWN' : `${Math.floor(age)}Y`
@@ -146,13 +158,19 @@ export function HouseholdView() {
           <p className={`font-mono text-2xl font-black ${aggregateTone.text}`}>{aggregate}%</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <span
-            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-bold ${
-              totalCritical > 0 ? 'border-rose-500/40 bg-rose-950/40 text-rose-400' : 'border-emerald-500/40 bg-emerald-950/40 text-emerald-400'
-            }`}
-          >
-            {totalCritical > 0 ? `${totalCritical} CRITICAL GAP${totalCritical === 1 ? '' : 'S'}` : 'NO CRITICAL GAPS'}
-          </span>
+          {totalCritical > 0 ? (
+            <button
+              type="button"
+              onClick={() => setGapsOpen(true)}
+              aria-label={`${totalCritical} critical gaps: view and fix`}
+              className="flex min-h-9 cursor-pointer items-center gap-1 rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-400 transition-colors hover:border-[#E2B866]/60 hover:text-[#F2D28B] active:border-[#E2B866] active:bg-[#E2B866]/10 active:text-[#F2D28B] touch-manipulation"
+            >
+              {`${totalCritical} CRITICAL GAP${totalCritical === 1 ? '' : 'S'}`}
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="rounded border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">NO CRITICAL GAPS</span>
+          )}
           <span className="font-mono text-[10px] text-zinc-500">
             {memberList.length} member{memberList.length === 1 ? '' : 's'} · {assetList.length} asset{assetList.length === 1 ? '' : 's'}
           </span>
@@ -297,6 +315,19 @@ export function HouseholdView() {
         >
           {toast}
         </div>
+      )}
+
+      {gapsOpen && (
+        <CriticalGapsSheet
+          groups={gapGroups}
+          onClose={() => setGapsOpen(false)}
+          onFix={(ownerId, gap) => {
+            setGapsOpen(false)
+            setSelectedId(ownerId)
+            // Let the sheet's history entry unwind before the next overlay pushes its own (see backNavigation.ts).
+            setTimeout(() => resolveGapFor(ownerId, gap), 150)
+          }}
+        />
       )}
 
       {drawer && (

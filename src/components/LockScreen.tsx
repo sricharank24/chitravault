@@ -237,18 +237,56 @@ function UnlockPanel({ onUnlocked }: { onUnlocked: () => void }) {
   useEffect(() => {
     if (!hasBiometricCredential()) return
     let active = true
+    // Prompt as soon as the page is actually visible: after an auto-lock the lock screen mounts while the page is
+    // still hidden, where the browser would refuse the prompt. Dismissing it leaves the PIN pad ready.
+    const prompt = () => {
+      if (!active || autoPrompted.current || document.visibilityState !== 'visible') return
+      autoPrompted.current = true
+      void tryBiometrics()
+    }
     isBiometricsAvailable().then((available) => {
       if (!active || !available) return
       setBiometricsReady(true)
-      if (!autoPrompted.current) {
-        autoPrompted.current = true
-        void tryBiometrics()
-      }
+      prompt()
     })
+    document.addEventListener('visibilitychange', prompt)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', prompt)
+    }
+  }, [tryBiometrics])
+
+  // Not enrolled on this device yet: offer enrollment here, but only after the PIN has been entered correctly,
+  // so nobody holding an unlocked phone can enrol their own face / fingerprint to get past the vault PIN.
+  const [canEnroll, setCanEnroll] = useState(false)
+  useEffect(() => {
+    if (hasBiometricCredential()) return
+    let active = true
+    isBiometricsAvailable().then((available) => active && setCanEnroll(available))
     return () => {
       active = false
     }
-  }, [tryBiometrics])
+  }, [])
+
+  const enroll = async () => {
+    if (!isValidPinFormat(pin) || lockSeconds > 0 || isChecking) return
+    setIsChecking(true)
+    const ok = await verifyPin(pin)
+    if (!ok) {
+      setIsChecking(false)
+      recordFailedAttempt()
+      setPin('')
+      const remaining = getLockoutSecondsRemaining()
+      setLockSeconds(remaining)
+      setError(remaining > 0 ? 'Too many failed attempts.' : 'Incorrect PIN.')
+      return
+    }
+    clearFailedAttempts()
+    const registered = await registerBiometrics()
+    setIsChecking(false)
+    if (registered) onUnlocked()
+    else setError('Biometric setup was cancelled. Your PIN still works.')
+  }
 
   useEffect(() => {
     if (lockSeconds <= 0) return
@@ -311,6 +349,14 @@ function UnlockPanel({ onUnlocked }: { onUnlocked: () => void }) {
         <button type="button" onClick={submit} disabled={pin.length < PIN_MIN_LENGTH || locked || isChecking} className={BTN_PRIMARY}>
           [ UNLOCK ]
         </button>
+        {canEnroll && !biometricsReady && (
+          <button type="button" onClick={enroll} disabled={pin.length < PIN_MIN_LENGTH || locked || isChecking} className={BTN}>
+            <span className="inline-flex items-center justify-center gap-2">
+              <Fingerprint className="h-4 w-4" /> Enable Face / Biometric Unlock
+            </span>
+          </button>
+        )}
+        {canEnroll && !biometricsReady && <p className="text-center font-mono text-[10px] text-zinc-500">Enter your PIN first, then tap to enable.</p>}
         {biometricsReady && (
           <button type="button" onClick={tryBiometrics} className={BTN}>
             <span className="inline-flex items-center justify-center gap-2">

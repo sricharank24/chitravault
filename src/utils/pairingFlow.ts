@@ -15,6 +15,7 @@ export const useSharedVaultSyncing = () =>
   useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => syncing, () => false)
 
 export const NAVIGATE_HOUSEHOLD_EVENT = 'kosh:navigate-household'
+export const PAIRING_COMPLETE_EVENT = 'kosh:pairing-complete'
 
 /** Stores the paired vault, pulls it, switches the active space to it and asks the app to show Household. */
 export async function completePairing(imported: ImportedPairing, rawLabel: string): Promise<{ pulled: boolean }> {
@@ -33,5 +34,6 @@ export async function completePairing(imported: ImportedPairing, rawLabel: strin
   }
   setActiveSpaceId(imported.vaultId)
   window.dispatchEvent(new Event(NAVIGATE_HOUSEHOLD_EVENT))
+  window.dispatchEvent(new Event(PAIRING_COMPLETE_EVENT))
   return { pulled }
 }

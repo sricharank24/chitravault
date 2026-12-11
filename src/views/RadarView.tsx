@@ -384,10 +384,25 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   const dueDateOf = (item: RadarRowItem) => (item.kind === 'cadence' ? item.cadence.nextDueDate : item.kind === 'document' ? (item.doc.expiryDate as string) : item.entry.expiryDate)
   const counts = Object.fromEntries(HORIZONS.map((h) => [h.id, activeItems.filter((i) => horizonOf(dueDateOf(i), windows) === h.id).length])) as Record<HorizonId, number>
   const deckItems = activeItems.filter((i) => horizonOf(dueDateOf(i), windows) === horizon).sort((a, b) => dueDateOf(a).localeCompare(dueDateOf(b)))
-  const dueTotal = deckItems.reduce((sum, item) => {
-    const cash = item.kind === 'cadence' ? (item.cadence.amount ? { amount: item.cadence.amount, flow: item.cadence.flowType ?? 'outgo' } : null) : item.kind === 'document' ? getDocumentCashflow(item.doc) : null
-    return cash && cash.flow !== 'incoming' ? sum + cash.amount : sum
-  }, 0)
+  // Net due for the horizon: money going out minus money coming in (receivables / income reduce what you owe).
+  const flows = deckItems.map((item) =>
+    item.kind === 'cadence'
+      ? item.cadence.amount
+        ? { amount: item.cadence.amount, flow: item.cadence.flowType ?? 'outgo' }
+        : null
+      : item.kind === 'document'
+        ? getDocumentCashflow(item.doc)
+        : null,
+  )
+  const outflow = flows.reduce((sum, c) => (c && c.flow !== 'incoming' ? sum + c.amount : sum), 0)
+  const inflow = flows.reduce((sum, c) => (c && c.flow === 'incoming' ? sum + c.amount : sum), 0)
+  const netDue = outflow - inflow
+  const hubTotal =
+    inflow > 0
+      ? `Net ${netDue < 0 ? '+' : ''}${rupees(Math.abs(netDue), masked)}` // a negative net means more is coming in than going out
+      : outflow > 0
+        ? rupees(outflow, masked)
+        : ''
 
   const isEmpty = allCadences !== undefined && allCadences.length === 0 && activeItems.length === 0
 
@@ -449,7 +464,7 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
           hubLabel={(HORIZONS.find((h) => h.id === horizon)?.label ?? '').toUpperCase()}
           hubCount={deckItems.length}
           hubWindow={windowLabel(horizon, windows)}
-          hubTotal={dueTotal > 0 ? rupees(dueTotal, masked) : ''}
+          hubTotal={hubTotal}
           onSelect={setHorizon}
         />
 

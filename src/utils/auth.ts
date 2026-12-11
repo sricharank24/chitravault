@@ -167,7 +167,7 @@ export async function registerBiometrics(): Promise<boolean> {
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
         rp: { name: 'KOSH' },
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'kosh-owner', displayName: 'KOSH Owner' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'kosh-user', displayName: 'KOSH' },
         pubKeyCredParams: [
           { alg: -7, type: 'public-key' },
           { alg: -257, type: 'public-key' },
