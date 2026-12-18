@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { changePin, getLockoutSecondsRemaining, isPinConfigured, isValidPinFormat, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../utils/auth'
 
 const field =
-  'h-12 w-full rounded border border-zinc-800 bg-zinc-950 px-3 font-mono text-base tracking-[0.4em] text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none'
+  'h-12 w-full rounded border border-zinc-800 bg-zinc-950 px-3 font-mono text-base tracking-[0.4em] text-white placeholder-zinc-600 focus:border-[color:var(--accent-gold)] focus:outline-none'
 
 const onlyDigits = (value: string) => value.replace(/\D/g, '').slice(0, PIN_MAX_LENGTH)
 

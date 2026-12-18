@@ -249,27 +249,28 @@ html {
 /* ---- Track A5: luxury vault surfaces -------------------------------------------------- */
 html,
 body {
-  background-color: #0a0c10;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 /* Page canvas: deep obsidian with a faint champagne glow at the top edge. */
 .bg-canvas {
   background:
-    radial-gradient(120% 55% at 50% 0%, rgba(226, 184, 102, 0.04) 0%, rgba(226, 184, 102, 0) 70%),
-    #0a0c10;
+    radial-gradient(120% 55% at 50% 0%, var(--canvas-glow) 0%, transparent 70%),
+    var(--bg-canvas);
 }
 
 /* Primary cards: layered obsidian gradient with a specular top edge. Unlayered, so it wins over the utility layer. */
 .bg-vault-card,
 .card-obsidian {
-  background-image: linear-gradient(180deg, #141822 0%, #0d1017 100%);
-  border-top-color: rgba(255, 255, 255, 0.13);
+  background-image: linear-gradient(180deg, var(--card-from) 0%, var(--card-to) 100%);
+  border-top-color: var(--card-top);
 }
 
 .card-obsidian {
-  border: 1px solid #1f2430;
-  border-top: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--card-top);
   border-radius: 0.5rem;
 }
 
@@ -284,8 +285,8 @@ body {
 
 /* Brushed champagne-gold primary action. */
 .btn-gold {
-  background: #d4af37;
-  color: #0a0c10;
+  background: var(--accent-gold);
+  color: var(--accent-on-gold);
   font-weight: 700;
   border: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
@@ -304,9 +305,9 @@ body {
 
 /* Schedule cards. */
 .sched-card {
-  background: linear-gradient(180deg, #141822 0%, #0d1017 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-top-color: rgba(255, 255, 255, 0.15);
+  background: linear-gradient(180deg, var(--card-from) 0%, var(--card-to) 100%);
+  border: 1px solid var(--border-subtle);
+  border-top-color: var(--card-top);
   border-radius: 0.75rem;
   padding: 0.75rem;
 }
@@ -315,9 +316,9 @@ body {
 input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
 select,
 textarea {
-  background-color: #11141b;
-  border-color: rgba(255, 255, 255, 0.08);
-  color-scheme: dark;
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
 }
 
 input:focus,
@@ -327,8 +328,8 @@ button:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
   outline: none;
-  border-color: #d4af37;
-  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.45);
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 1px var(--accent-gold-ring);
 }
 
 /* Native select arrows replaced by one dark, gold-tinted chevron. */
@@ -343,8 +344,8 @@ select {
 }
 
 select option {
-  background-color: #11141b;
-  color: #e5e7eb;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
 }
 
 /* Crisp tracked field labels. */
@@ -357,12 +358,13 @@ label {
 
 input::placeholder,
 textarea::placeholder {
-  color: #64748b;
+  color: var(--text-muted);
+  opacity: 0.8;
 }
 
 input[type='checkbox'],
 input[type='radio'] {
-  accent-color: #d4af37;
+  accent-color: var(--accent-gold);
 }
 
 /* Dates, ids and amounts line up. */
@@ -371,4 +373,187 @@ input[type='tel'],
 input[inputmode='numeric'],
 input[inputmode='decimal'] {
   font-variant-numeric: tabular-nums;
+}
+
+/* ================= Theme system =================
+ * Semantic custom properties for both themes. Dark is the default (also when no data-theme is set).
+ * In the light theme the Tailwind neutral / status palettes are re-mapped below, so the existing utility
+ * classes (text-zinc-400, bg-zinc-950, border-white/10, ...) re-colour themselves without per-file edits.
+ */
+:root,
+[data-theme='dark'] {
+  --bg-canvas: #0a0c10;
+  --bg-surface: #11141b;
+  --bg-surface-hover: #161a23;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-primary: #f5f5f7;
+  --text-muted: #9ca3af;
+  --accent-gold: #d4af37;
+  --accent-gold-bg: rgba(212, 175, 55, 0.1);
+  --accent-gold-ring: rgba(212, 175, 55, 0.45);
+  --accent-on-gold: #0a0c10;
+  --danger: #f87171;
+  --success: #34d399;
+  --canvas-glow: rgba(226, 184, 102, 0.04);
+  --card-from: #141822;
+  --card-to: #0d1017;
+  --card-top: rgba(255, 255, 255, 0.13);
+  /* Schedule dial */
+  --dial-in-fill: rgba(20, 24, 34, 0.82);
+  --dial-in-stroke: rgba(255, 255, 255, 0.12);
+  --dial-in-label: #94a3b8;
+  --dial-in-count: #e2e8f0;
+  --dial-od-fill: rgba(248, 113, 113, 0.1);
+  --dial-od-stroke: rgba(248, 113, 113, 0.35);
+  --dial-od-text: #f87171;
+  --dial-on-fill: rgba(226, 184, 102, 0.16);
+  --dial-on-stroke: #e2b866;
+  --dial-on-label: #f2d28b;
+  --dial-on-count: #ffffff;
+  --dial-orb: #f2d28b;
+  --dial-tick: rgba(255, 255, 255, 0.14);
+  --dial-tick-on: #e2b866;
+  --dial-med-from: #1b1f2b;
+  --dial-med-to: #0b0d13;
+  --dial-med-rim: rgba(226, 184, 102, 0.38);
+  --dial-hub-title: #f2d28b;
+  --dial-hub-count: #e2b866;
+  --dial-hub-sub: #94a3b8;
+  --dial-glow: rgba(226, 184, 102, 0.07);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #efece5;
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --text-primary: #11141b;
+  --text-muted: #525866;
+  --accent-gold: #9a7418;
+  --accent-gold-bg: rgba(154, 116, 24, 0.1);
+  --accent-gold-ring: rgba(154, 116, 24, 0.4);
+  --accent-on-gold: #ffffff;
+  --danger: #b91c1c;
+  --success: #047857;
+  --canvas-glow: rgba(154, 116, 24, 0.05);
+  --card-from: #ffffff;
+  --card-to: #fbfaf7;
+  --card-top: rgba(255, 255, 255, 1);
+  --dial-in-fill: rgba(255, 255, 255, 0.92);
+  --dial-in-stroke: rgba(15, 23, 42, 0.14);
+  --dial-in-label: #525866;
+  --dial-in-count: #11141b;
+  --dial-od-fill: rgba(185, 28, 28, 0.07);
+  --dial-od-stroke: rgba(185, 28, 28, 0.4);
+  --dial-od-text: #b91c1c;
+  --dial-on-fill: rgba(154, 116, 24, 0.14);
+  --dial-on-stroke: #9a7418;
+  --dial-on-label: #7a5c10;
+  --dial-on-count: #11141b;
+  --dial-orb: #9a7418;
+  --dial-tick: rgba(15, 23, 42, 0.18);
+  --dial-tick-on: #9a7418;
+  --dial-med-from: #ffffff;
+  --dial-med-to: #efece5;
+  --dial-med-rim: rgba(154, 116, 24, 0.5);
+  --dial-hub-title: #7a5c10;
+  --dial-hub-count: #9a7418;
+  --dial-hub-sub: #525866;
+  --dial-glow: rgba(154, 116, 24, 0.08);
+
+  /* page-level variables from the base template */
+  --text: #525866;
+  --text-h: #11141b;
+  --bg: #f7f6f2;
+  --border: rgba(15, 23, 42, 0.1);
+  --code-bg: #efece5;
+
+  /* app tokens */
+  --color-vault-base: #f7f6f2;
+  --color-vault-card: #ffffff;
+  --color-vault: #e3e0d6;
+  --color-accent-cyan: #9a7418;
+  --color-accent-cyan-bright: #9a7418;
+  --color-accent-mint: #047857;
+  --color-accent-amber: #92400e;
+  --color-accent-crimson: #b91c1c;
+
+  /* neutral scales: dark surfaces become white / ivory, light text becomes ink */
+  --color-white: #0f172a;
+  --color-zinc-50: #0f172a;
+  --color-zinc-100: #11141b;
+  --color-zinc-200: #1f2430;
+  --color-zinc-300: #363c4a;
+  --color-zinc-400: #525866;
+  --color-zinc-500: #6b7280;
+  --color-zinc-600: #8a8f9c;
+  --color-zinc-700: #c9c5b8;
+  --color-zinc-800: #ddd9ce;
+  --color-zinc-900: #f0ede6;
+  --color-zinc-950: #ffffff;
+  --color-gray-100: #11141b;
+  --color-gray-200: #1f2430;
+  --color-gray-300: #363c4a;
+  --color-gray-400: #525866;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #8a8f9c;
+  --color-gray-700: #c9c5b8;
+  --color-gray-800: #ddd9ce;
+  --color-gray-900: #f0ede6;
+  --color-slate-100: #11141b;
+  --color-slate-200: #1f2430;
+  --color-slate-300: #363c4a;
+  --color-slate-400: #525866;
+  --color-slate-500: #6b7280;
+  --color-slate-600: #8a8f9c;
+  --color-slate-700: #c9c5b8;
+  --color-slate-800: #ddd9ce;
+  --color-slate-900: #f0ede6;
+
+  /* status colours: darker text shades and pale fills so they keep contrast on white / ivory */
+  --color-emerald-200: #064e3b;
+  --color-emerald-300: #065f46;
+  --color-emerald-400: #047857;
+  --color-emerald-500: #047857;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-950: #d1fae5;
+  --color-amber-200: #78350f;
+  --color-amber-300: #78350f;
+  --color-amber-400: #92400e;
+  --color-amber-500: #92400e;
+  --color-amber-900: #fde68a;
+  --color-amber-950: #fef3c7;
+  --color-rose-200: #7f1d1d;
+  --color-rose-300: #991b1b;
+  --color-rose-400: #b91c1c;
+  --color-rose-500: #b91c1c;
+  --color-rose-900: #fecaca;
+  --color-rose-950: #fee2e2;
+  --color-red-300: #991b1b;
+  --color-red-400: #b91c1c;
+  --color-red-500: #b91c1c;
+  --color-red-950: #fee2e2;
+}
+
+/* Translucent black washes inside cards are a soft tint in light mode (scrims, /70 and up, stay dark). */
+[data-theme='light'] .bg-black\/20,
+[data-theme='light'] .bg-black\/40,
+[data-theme='light'] .bg-black\/50,
+[data-theme='light'] .bg-black\/60 {
+  background-color: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme='light'] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239A7418' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+[data-theme='light'] .btn-gold {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 8px rgba(154, 116, 24, 0.22);
+}
+
+[data-theme='light'] .bg-canvas,
+[data-theme='light'] .sched-card,
+[data-theme='light'] .card-obsidian {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }

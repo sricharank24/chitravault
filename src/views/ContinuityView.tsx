@@ -11,7 +11,7 @@ import { generateMnemonic } from '../utils/mnemonic'
 import { generateVaultQR, restoreVaultFromQR, VaultBackupError } from '../utils/vaultBackup'
 
 const inputClass =
-  'rounded-none clip-chamfer-sm bg-[#0D0F14] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]'
+  'rounded-none clip-chamfer-sm bg-[color:var(--bg-surface)] border border-vault px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[color:var(--accent-gold)] focus:outline-none focus:ring-1 focus:ring-[color:var(--accent-gold)]'
 const labelClass = 'text-xs font-medium text-gray-400'
 
 function callHref(phone: string) {
@@ -33,7 +33,7 @@ function CopyField({ fieldKey, value, copiedField, onCopy }: CopyFieldProps) {
     <button
       type="button"
       onClick={() => onCopy(fieldKey, value)}
-      className="flex w-full items-center justify-between gap-2 border border-vault bg-[#0D0F14] px-3 py-2 text-left"
+      className="flex w-full items-center justify-between gap-2 border border-vault bg-[color:var(--bg-surface)] px-3 py-2 text-left"
     >
       <span className="min-w-0 flex-1 break-all font-mono text-sm font-bold text-gray-100">{value}</span>
       {isCopied ? (
@@ -370,7 +370,7 @@ export function ContinuityView() {
 
           {qrPayload && (
             <div className="flex flex-col items-start gap-3 border-t border-vault pt-3">
-              <div className="self-center bg-white p-3">
+              <div className="self-center p-3" style={{ background: '#fff' }}>
                 <QRCodeSVG value={qrPayload} size={180} level="M" />
               </div>
               <p className="text-left text-xs text-gray-400">
@@ -462,7 +462,7 @@ export function ContinuityView() {
         first generating the recovery QR.
       */}
       {createPortal(
-        <div id="print-sheet" className="hidden bg-white p-6 !text-black">
+        <div id="print-sheet" className="hidden p-6 !text-black" style={{ background: '#fff' }}>
           <div className="mb-3 border-b-2 border-black pb-2">
             <h2 className="text-lg font-bold">KOSH — Emergency Triage Sheet</h2>
             <p className="text-xs">Generated {new Date().toLocaleDateString()}</p>

@@ -93,7 +93,7 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
                   {record.expiryDate && <ExpiryBadge expiryDate={record.expiryDate} />}
                   {record.subType === 'appliance_invoice' && typeof record.details?.warranty_expiry === 'string' && record.details.warranty_expiry && (
                     // Informational only: a lapsed warranty is a muted pill, never an overdue alert.
-                    <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide tabular-nums ${record.details.warranty_expiry < new Date().toISOString().slice(0, 10) ? 'border-white/10 bg-white/5 text-slate-500' : 'border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#D4AF37]'}`}>
+                    <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide tabular-nums ${record.details.warranty_expiry < new Date().toISOString().slice(0, 10) ? 'border-white/10 bg-white/5 text-slate-500' : 'border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]'}`}>
                       {record.details.warranty_expiry < new Date().toISOString().slice(0, 10) ? 'Warranty Expired' : `Warranty ${record.details.warranty_expiry}`}
                     </span>
                   )}
@@ -118,7 +118,7 @@ export const ShieldAccordion: React.FC<ShieldAccordionProps> = ({ title, records
             <button
               type="button"
               onClick={onAdd}
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded border border-dashed border-zinc-700 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-[#D4AF37] hover:text-[#D4AF37] touch-manipulation"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded border border-dashed border-zinc-700 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-400 hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] touch-manipulation"
             >
               <Plus className="h-3.5 w-3.5" /> Add
             </button>

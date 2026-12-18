@@ -79,6 +79,8 @@ export interface HouseholdRecord {
   details?: Record<string, string | string[] | Record<string, string>>
   /** Photos / PDFs uploaded against this record, stored on the record itself (not indexed). */
   attachments?: Blob[]
+  /** Attachments the sender kept off the sync (over the size limit or budget). They exist only on the sender's device. */
+  skippedAttachments?: { type: string; size: number }[]
   legacyDocumentId?: string // pointer to legacy document row if migrated
   /** Set on data imported from a paired vault (its `vaultId`); absent means this device's own household, so the two never mix. */
   sourceVaultId?: string

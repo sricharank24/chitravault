@@ -22,11 +22,11 @@ export function CriticalGapsSheet({ groups, onFix, onClose }: Props) {
   const total = groups.reduce((n, g) => n + g.gaps.length, 0)
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:px-4" role="dialog" aria-modal="true" aria-label="Critical gaps" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-white/10 border-t-[#E2B866]/40 bg-gradient-to-b from-[#141822] to-[#0D1017] sm:rounded-2xl">
+      <div onClick={(e) => e.stopPropagation()} className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-white/10 border-t-[var(--accent-gold)]/40 bg-gradient-to-b from-[color:var(--card-from)] to-[color:var(--card-to)] sm:rounded-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-base font-bold text-white">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-[#E2B866]" aria-hidden="true" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-[color:var(--accent-gold)]" aria-hidden="true" />
               {total} critical gap{total === 1 ? '' : 's'}
             </h2>
             <p className="text-xs text-slate-400">Missing items that matter most in an emergency.</p>
@@ -40,7 +40,7 @@ export function CriticalGapsSheet({ groups, onFix, onClose }: Props) {
           {groups.map((group) => (
             <section key={group.ownerId} aria-label={group.name}>
               <h3 className="mb-1.5 flex items-baseline gap-2">
-                <span className="break-words text-sm font-semibold text-[#F2D28B]">{group.name}</span>
+                <span className="break-words text-sm font-semibold text-[color:var(--accent-gold)]">{group.name}</span>
                 <span className="micro-label text-slate-500">{group.subtitle}</span>
                 <span className="ml-auto micro-label text-slate-500">{group.gaps.length}</span>
               </h3>
@@ -51,7 +51,7 @@ export function CriticalGapsSheet({ groups, onFix, onClose }: Props) {
                     <button
                       type="button"
                       onClick={() => onFix(group.ownerId, gap)}
-                      className="flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-[#E2B866]/50 bg-[#E2B866]/10 px-3 text-xs font-bold text-[#F2D28B] active:bg-[#E2B866]/20 touch-manipulation"
+                      className="flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold)]/10 px-3 text-xs font-bold text-[color:var(--accent-gold)] active:bg-[color:var(--accent-gold)]/20 touch-manipulation"
                     >
                       Fix / Add <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

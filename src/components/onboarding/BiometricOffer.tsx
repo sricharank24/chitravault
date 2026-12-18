@@ -9,7 +9,7 @@ export function BiometricOffer({ onDone }: { onDone: (enrolled: boolean) => void
   return (
     <div className="fixed inset-0 z-[93] flex items-center justify-center bg-black/80 px-4" role="dialog" aria-modal="true" aria-label="Enable Face / Biometric Unlock">
       <div className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-white/10 bg-zinc-950 p-4 text-center">
-        <Fingerprint className="mx-auto h-10 w-10 text-[#E2B866]" />
+        <Fingerprint className="mx-auto h-10 w-10 text-[color:var(--accent-gold)]" />
         <h2 className="text-base font-bold text-white">Unlock with your face or fingerprint?</h2>
         <p className="text-xs text-slate-400">Kosh will ask for it each time you open the app. Your PIN always stays as the fallback.</p>
         {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}

@@ -7,6 +7,7 @@ import type { HouseholdAsset, HouseholdCategory, HouseholdMember, HouseholdRecor
 import { AttachmentField } from '../attachments/AttachmentField';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { getAttachments, useObjectUrls } from '../../utils/attachments';
+import { MAX_SYNC_ATTACHMENT_BYTES } from '../../utils/cryptoEnvelope';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { addMonthsIso, todayIso } from '../../utils/cadenceDates';
 import { disposeOcrWorker, isScannableImage, scanIdImage } from '../../utils/ocrWorker';
@@ -77,20 +78,20 @@ interface VariantStyle {
 }
 
 const STYLES: Record<Variant, VariantStyle> = {
-  aadhaar: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'btn-gold' },
-  pan: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'PAN Card', Icon: IdCard, button: 'btn-gold' },
-  passport: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Passport', Icon: BookUser, button: 'btn-gold' },
-  voter_id: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'btn-gold' },
-  demat: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Demat Account', Icon: TrendingUp, button: 'btn-gold' },
-  rc: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Vehicle RC', Icon: Car, button: 'btn-gold' },
-  bank_account: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Bank Account', Icon: Landmark, button: 'btn-gold' },
-  insurance: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'btn-gold' },
-  bullion: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Gold & Silver Bullion', Icon: Coins, button: 'btn-gold' },
-  deed: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Property Deed', Icon: Landmark, button: 'btn-gold' },
-  rental: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Rental Agreement', Icon: Home, button: 'btn-gold' },
-  appliance: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Appliance & Invoice', Icon: Wrench, button: 'btn-gold' },
-  loan: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: 'Asset Loan', Icon: Banknote, button: 'btn-gold' },
-  generic: { edge: 'border-l-[#D4AF37]', icon: 'text-[#D4AF37] bg-[#D4AF37]/10', tag: 'text-[#D4AF37]', tagText: '', Icon: FileText, button: 'btn-gold' },
+  aadhaar: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Aadhaar Card', Icon: Fingerprint, button: 'btn-gold' },
+  pan: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'PAN Card', Icon: IdCard, button: 'btn-gold' },
+  passport: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Passport', Icon: BookUser, button: 'btn-gold' },
+  voter_id: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Voter ID (EPIC)', Icon: IdCard, button: 'btn-gold' },
+  demat: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Demat Account', Icon: TrendingUp, button: 'btn-gold' },
+  rc: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Vehicle RC', Icon: Car, button: 'btn-gold' },
+  bank_account: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Bank Account', Icon: Landmark, button: 'btn-gold' },
+  insurance: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Insurance Policy', Icon: ShieldCheck, button: 'btn-gold' },
+  bullion: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Gold & Silver Bullion', Icon: Coins, button: 'btn-gold' },
+  deed: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Property Deed', Icon: Landmark, button: 'btn-gold' },
+  rental: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Rental Agreement', Icon: Home, button: 'btn-gold' },
+  appliance: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Appliance & Invoice', Icon: Wrench, button: 'btn-gold' },
+  loan: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: 'Asset Loan', Icon: Banknote, button: 'btn-gold' },
+  generic: { edge: 'border-l-[var(--accent-gold)]', icon: 'text-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10', tag: 'text-[color:var(--accent-gold)]', tagText: '', Icon: FileText, button: 'btn-gold' },
 };
 
 const BANKS = [
@@ -102,7 +103,7 @@ const BANKS = [
 ];
 
 const input =
-  'h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-[#D4AF37] focus:outline-none';
+  'h-12 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-base text-white placeholder-zinc-600 focus:border-[color:var(--accent-gold)] focus:outline-none';
 const label = 'text-xs font-medium text-zinc-400';
 
 const digits = (value: string, max: number) => value.replace(/\D/g, '').slice(0, max);
@@ -232,11 +233,11 @@ function ToggleSwitch({ label: text, checked, disabled, onChange }: { label: str
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`flex h-11 items-center justify-between gap-2 rounded-lg border px-3 touch-manipulation disabled:opacity-40 ${
-        checked ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+        checked ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
       }`}
     >
       <span className="font-mono text-xs font-bold">{text}</span>
-      <span className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'bg-[#D4AF37]' : 'bg-zinc-700'}`} aria-hidden="true">
+      <span className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? 'bg-[color:var(--accent-gold)]' : 'bg-zinc-700'}`} aria-hidden="true">
         <span className={`h-4 w-4 rounded-full bg-zinc-950 transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
     </button>
@@ -263,7 +264,11 @@ interface EditFormProps {
   /** Cancel / close: back to the detail sheet for an existing record, or out of the drawer for a new one. */
   onCancel: () => void;
   onSaved: (saved: HouseholdRecord) => void;
+  /** "Save & Add Another": saved, and the form should reopen as a fresh copy of what was just saved. */
+  onSavedAnother: (saved: HouseholdRecord) => void;
   onDeleted: () => void;
+  /** `record` is a template for a NEW record (Duplicate / Save & Add Another), not one being edited. */
+  isCopy?: boolean;
 }
 
 /** The identity strip: neutral surface, 4px accent edge, icon tile, short title (never truncated) and the right-hand actions. */
@@ -302,8 +307,8 @@ function headerSubtitleFor(variant: Variant, institution: string, category: Hous
  * Add / edit form for a household record. Each document type gets only the fields that belong to it;
  * fields a type doesn't show are left exactly as they were on the stored record.
  */
-const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, onCancel, onSaved, onDeleted }) => {
-  const isExisting = record !== undefined;
+const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, onCancel, onSaved, onSavedAnother, onDeleted, isCopy }) => {
+  const isExisting = record !== undefined && !isCopy;
   const firstOwner = defaults?.ownerId ?? record?.ownerId ?? members[0]?.id ?? '';
   const ownerNameOf = (id: string) => members.find((m) => m.id === id)?.name ?? assets.find((a) => a.id === id)?.name ?? '';
 
@@ -378,7 +383,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   const [shareTrusted, setShareTrusted] = useState(record ? isSharedWithTrusted(record) : false);
   const { canWrite, space } = useLensAccess();
   // Track F2: in a paired vault a Co-Owner may delete only records they created there as device-only Private.
-  const canDelete = canWrite && (space.kind === 'local' || (space.role === 'co_owner' && record !== undefined && isPrivateRecord(record)));
+  const canDelete = canWrite && (space.kind === 'local' || (space.role === 'co_owner' && isExisting && record !== undefined && isPrivateRecord(record)));
   const [electorName, setElectorName] = useState(details.elector_name ?? '');
   const [constituency, setConstituency] = useState(details.constituency ?? '');
   const [partSerial, setPartSerial] = useState(details.part_serial ?? '');
@@ -531,8 +536,12 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
     return null;
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    void runSubmit(false);
+  };
+
+  const runSubmit = async (another: boolean) => {
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -551,14 +560,15 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       // Start from the stored record and change only what this document type shows.
       const saved: HouseholdRecord = {
         ...record,
-        id: record?.id ?? scopedNewId(space, 'rec'),
+        // A copy is a brand-new record: new id, never the template's.
+        id: isExisting && record ? record.id : scopedNewId(space, 'rec'),
         // New records belong to the space they are created in; existing ones keep theirs.
-        sourceVaultId: record ? record.sourceVaultId : sourceVaultIdOf(space),
+        sourceVaultId: isExisting && record ? record.sourceVaultId : sourceVaultIdOf(space),
         ownerId,
         category,
         subType,
         title: '',
-        createdAt: record?.createdAt ?? now,
+        createdAt: isExisting && record ? record.createdAt : now,
         updatedAt: now,
       };
 
@@ -712,7 +722,8 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
       saved.details = Object.keys(nextDetails).length > 0 ? nextDetails : undefined;
 
       await db.household_records.put(saved);
-      onSaved(saved);
+      if (another) onSavedAnother(saved);
+      else onSaved(saved);
     } catch {
       setError('Could not save. Please try again.');
       setIsSaving(false);
@@ -720,7 +731,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
   };
 
   const handleDelete = async () => {
-    if (!record || !window.confirm(`Delete "${record.title}"? This cannot be undone.`)) return;
+    if (!isExisting || !record || !window.confirm(`Delete "${record.title}"? This cannot be undone.`)) return;
     await db.household_records.delete(record.id);
     onDeleted();
   };
@@ -808,7 +819,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
 
           {scanVariant && (
             <div className="flex flex-col gap-2">
-              <FeatureHintBanner id="attachments">Photos are compressed and kept on this device. They never sync to paired devices.</FeatureHintBanner>
+              <FeatureHintBanner id="attachments">Photos & PDFs (up to 1.5 MB) are compressed, encrypted on-device, and synced to paired family devices (unless marked Private).</FeatureHintBanner>
               <AttachmentField
                 attachments={attachments}
                 onAdd={handleAttachmentsAdded}
@@ -1267,7 +1278,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                               setBankOther(false);
                             }}
                             className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
-                              !bankOther && institution === b.name ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                              !bankOther && institution === b.name ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
                             }`}
                           >
                             {b.pill}
@@ -1280,7 +1291,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                             setBankOther(true);
                           }}
                           className={`h-11 rounded-full border px-4 font-mono text-xs font-bold touch-manipulation ${
-                            otherActive ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                            otherActive ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]' : 'border-zinc-800 bg-zinc-950 text-zinc-300'
                           }`}
                         >
                           Other
@@ -1547,7 +1558,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-white focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-white focus:border-[color:var(--accent-gold)] focus:outline-none"
                 />
               </Field>
               {legacyAttachments.length > 0 && (
@@ -1556,7 +1567,7 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
                   <AttachmentGallery attachments={legacyAttachments} title={record?.title ?? 'Original document'} />
                 </div>
               )}
-              {!scanVariant && <FeatureHintBanner id="attachments">Photos are compressed and kept on this device. They never sync to paired devices.</FeatureHintBanner>}
+              {!scanVariant && <FeatureHintBanner id="attachments">Photos & PDFs (up to 1.5 MB) are compressed, encrypted on-device, and synced to paired family devices (unless marked Private).</FeatureHintBanner>}
               {!scanVariant && (
                 <AttachmentField
                   attachments={attachments}
@@ -1597,6 +1608,14 @@ const EditForm: React.FC<EditFormProps> = ({ record, defaults, members, assets, 
               {isSaving ? 'Saving…' : isExisting ? 'Save Changes' : 'Save Record'}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => void runSubmit(true)}
+            disabled={isSaving}
+            className="h-11 rounded-lg border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold)]/10 px-4 text-sm font-bold text-[color:var(--accent-gold)] disabled:opacity-60 touch-manipulation"
+          >
+            Save &amp; Add Another
+          </button>
         </div>
       </form>
   );
@@ -1756,7 +1775,7 @@ function extensionOf(blob: Blob): string {
 }
 
 /** Thumbnails (tap for the full-size preview) with an Open and a Download action for each file. */
-function AttachmentCard({ blobs, title }: { blobs: Blob[]; title: string }) {
+function AttachmentCard({ blobs, title, syncable, skipped }: { blobs: Blob[]; title: string; syncable: Set<Blob>; skipped?: number }) {
   const urls = useObjectUrls(blobs);
   if (blobs.length === 0) return null;
   const action =
@@ -1765,11 +1784,19 @@ function AttachmentCard({ blobs, title }: { blobs: Blob[]; title: string }) {
     <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
       <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">Attached documents</span>
       <AttachmentGallery attachments={blobs} title={title} />
+      {skipped ? (
+        <p className="text-[11px] text-slate-400">
+          {skipped} large file{skipped === 1 ? '' : 's'} not synced • kept on the other device
+        </p>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         {blobs.map((blob, index) => (
           <div key={index} className="flex items-center justify-between gap-2">
             <span className="font-mono text-[11px] text-zinc-400">
               {blob.type === 'application/pdf' ? 'PDF' : 'Photo'} {index + 1}
+              {syncable.has(blob) && blob.size > MAX_SYNC_ATTACHMENT_BYTES && (
+                <span className="ml-2 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Large file • Local device only</span>
+              )}
             </span>
             {urls[index] && (
               <span className="flex gap-1.5">
@@ -1794,11 +1821,12 @@ interface DetailSheetProps {
   assets: HouseholdAsset[];
   viewerId?: string;
   onEdit: () => void;
+  onDuplicate: () => void;
   onClose: () => void;
 }
 
 /** What opening an existing record shows: the identifier up front with a Copy button, then the details. No inputs, so no keyboard. */
-function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: DetailSheetProps) {
+function DetailSheet({ record, members, assets, viewerId, onEdit, onDuplicate, onClose }: DetailSheetProps) {
   const variant = variantOf(record.subType);
   const style = STYLES[variant];
   const ownerName = members.find((m) => m.id === record.ownerId)?.name ?? assets.find((a) => a.id === record.ownerId)?.name ?? '';
@@ -1978,6 +2006,15 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         {canWrite && (
           <button
             type="button"
+            onClick={onDuplicate}
+            className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
+          >
+            <Copy className="h-3 w-3" /> Duplicate
+          </button>
+        )}
+        {canWrite && (
+          <button
+            type="button"
             onClick={onEdit}
             className="flex h-8 items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white touch-manipulation"
           >
@@ -1993,7 +2030,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
         {(isPrivateRecord(record) || isSharedWithTrusted(record)) && (
           <span
             className={`w-fit rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${
-              isPrivateRecord(record) ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#D4AF37]'
+              isPrivateRecord(record) ? 'border-rose-500/40 bg-rose-950/30 text-rose-300' : 'border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]'
             }`}
           >
             {isPrivateRecord(record) ? 'Private' : 'Trusted'}
@@ -2022,7 +2059,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
               <span className="min-w-0 whitespace-pre-wrap break-words text-base text-zinc-100">{row.value}</span>
               {row.badge && <ExpiryBadge expiryDate={row.value} />}
               {row.dial && (
-                <a href={toTelHref(row.dial)} aria-label={`Call ${row.dial}`} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-3 text-xs font-bold text-[#D4AF37] touch-manipulation">
+                <a href={toTelHref(row.dial)} aria-label={`Call ${row.dial}`} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold)]/10 px-3 text-xs font-bold text-[color:var(--accent-gold)] touch-manipulation">
                   <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Call
                 </a>
               )}
@@ -2040,7 +2077,7 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
           </button>
         )}
 
-        <AttachmentCard blobs={blobs} title={record.title} />
+        <AttachmentCard blobs={blobs} title={record.title} syncable={new Set(isPrivateRecord(record) ? [] : record.attachments ?? [])} skipped={record.skippedAttachments?.length} />
       </div>
 
       <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 pb-safe">
@@ -2056,13 +2093,40 @@ function DetailSheet({ record, members, assets, viewerId, onEdit, onClose }: Det
  * Bottom sheet for household records. An existing record opens read-first, as a detail sheet; Edit switches to
  * the form. A new record goes straight to the form. Saving an existing record returns to the (updated) detail sheet.
  */
+/** A copy of `source` for a NEW record: no id, attachments or legacy link, optionally with its dates a month later. */
+function copyTemplate(source: HouseholdRecord, advanceMonth: boolean): HouseholdRecord {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id, attachments, attachmentId, legacyDocumentId, skippedAttachments, ...rest } = source;
+  const details = rest.details ? { ...rest.details } : undefined;
+  if (advanceMonth) {
+    if (details && typeof details.purchase_date === 'string' && details.purchase_date) details.purchase_date = addMonthsIso(details.purchase_date, 1);
+  }
+  return {
+    ...rest,
+    id: '',
+    expiryDate: advanceMonth && rest.expiryDate ? addMonthsIso(rest.expiryDate, 1) : rest.expiryDate,
+    ...(details ? { details } : {}),
+  };
+}
+
 export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, members, assets, viewerId, onClose }) => {
   // The record as last saved: the prop is a snapshot from when the drawer opened.
   const [current, setCurrent] = useState(record);
   const [isEditing, setIsEditing] = useState(record === undefined);
+  // A template for the next NEW record (Duplicate, or Save & Add Another). Wins over `current` while set.
+  const [template, setTemplate] = useState<HouseholdRecord | undefined>();
+  const [formKey, setFormKey] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
   // Back closes the drawer; while editing an existing record it first returns to the detail sheet.
   useBackLayer(true, onClose);
   useBackLayer(isEditing && current !== undefined, () => setIsEditing(false));
+
+  const startCopy = (source: HouseholdRecord, advanceMonth: boolean) => {
+    setCurrent(undefined);
+    setTemplate(copyTemplate(source, advanceMonth));
+    setFormKey((k) => k + 1);
+    setIsEditing(true);
+  };
 
   return (
     <div
@@ -2074,15 +2138,21 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
+        className="relative flex w-full max-w-md flex-col overflow-hidden border-t border-zinc-800 bg-zinc-950 sm:rounded-lg sm:border"
       >
+        {toast && (
+          <div role="status" className="pointer-events-none absolute inset-x-3 top-16 z-10 rounded-lg border border-[color:var(--accent-gold)]/50 bg-zinc-900 px-3 py-2 text-center text-xs font-semibold text-[color:var(--accent-gold)] shadow-lg">
+            {toast}
+          </div>
+        )}
         {current && !isEditing ? (
-          <DetailSheet record={current} members={members} assets={assets} viewerId={viewerId} onEdit={() => setIsEditing(true)} onClose={onClose} />
+          <DetailSheet record={current} members={members} assets={assets} viewerId={viewerId} onEdit={() => setIsEditing(true)} onDuplicate={() => startCopy(current, false)} onClose={onClose} />
         ) : (
           <EditForm
             // Re-mount on every entry to edit mode so a cancelled edit never leaves stale input behind.
-            key={current ? `edit-${current.updatedAt}` : 'new'}
-            record={current}
+            key={current ? `edit-${current.updatedAt}` : `new-${formKey}`}
+            record={current ?? template}
+            isCopy={current === undefined && template !== undefined}
             defaults={defaults}
             members={members}
             assets={assets}
@@ -2094,6 +2164,15 @@ export const RecordDrawer: React.FC<RecordDrawerProps> = ({ record, defaults, me
               } else {
                 onClose();
               }
+            }}
+            onSavedAnother={(saved) => {
+              // Everything is kept; only the date moves forward a month. The copy gets its own id when saved.
+              setCurrent(undefined);
+              setTemplate(copyTemplate(saved, true));
+              setFormKey((k) => k + 1);
+              setIsEditing(true);
+              setToast('Saved. Ready for the next one.');
+              setTimeout(() => setToast(null), 2200);
             }}
             onDeleted={onClose}
           />

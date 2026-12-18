@@ -6,6 +6,7 @@ import { SharePairPanel } from '../components/settings/SharePairPanel'
 import { ChangePinPanel } from '../components/settings/ChangePinPanel'
 import { resetAllHints } from '../components/common/FeatureHintBanner'
 import { formatCycleRange, getCurrentCycleWindow, getStoredAnchorDay, ordinalSuffix, setStoredAnchorDay } from '../utils/radarCycles'
+import { setTheme, useTheme } from '../utils/theme'
 import { replayWelcomeTour } from '../utils/welcomeTour'
 import { BackupPanel } from '../components/settings/BackupPanel'
 import {
@@ -66,12 +67,36 @@ function AccessGuide() {
       <dl className="space-y-2 px-3 pb-3">
         {GUIDE.map(({ term, text }) => (
           <div key={term}>
-            <dt className="font-mono text-[11px] font-bold text-[#D4AF37]">{term}</dt>
+            <dt className="font-mono text-[11px] font-bold text-[color:var(--accent-gold)]">{term}</dt>
             <dd className="text-xs text-zinc-400">{text}</dd>
           </div>
         ))}
       </dl>
     </details>
+  )
+}
+
+/** Appearance: Dark (obsidian & champagne gold) or Light (warm ivory & antique gold). */
+function AppearanceToggle() {
+  const theme = useTheme()
+  return (
+    <div className="flex items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-900/90 px-3 py-2">
+      <span className="font-mono text-[11px] font-bold tracking-wider text-zinc-300">APPEARANCE</span>
+      <div role="radiogroup" aria-label="Appearance" className="grid w-44 grid-cols-2 overflow-hidden rounded-lg border border-white/10">
+        {(['dark', 'light'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={theme === t}
+            onClick={() => setTheme(t)}
+            className={`min-h-11 text-xs font-bold uppercase tracking-[0.12em] touch-manipulation ${theme === t ? 'btn-gold' : 'bg-[color:var(--bg-surface)] text-[color:var(--text-muted)]'}`}
+          >
+            {t === 'dark' ? 'Dark' : 'Light'}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -82,7 +107,7 @@ function CycleStartDay() {
     <div className="flex items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-900/90 px-3 py-2">
       <span className="min-w-0">
         <label htmlFor="cycle-start-day" className="block font-mono text-[11px] font-bold tracking-wider text-zinc-300">BILLING CYCLE START DAY</label>
-        <span role="status" className="block font-mono text-[11px] text-[#E2B866]">Active cycle: {formatCycleRange(getCurrentCycleWindow(day))}</span>
+        <span role="status" className="block font-mono text-[11px] text-[color:var(--accent-gold)]">Active cycle: {formatCycleRange(getCurrentCycleWindow(day))}</span>
       </span>
       <select
         id="cycle-start-day"
@@ -92,7 +117,7 @@ function CycleStartDay() {
           setDay(next)
           setStoredAnchorDay(next)
         }}
-        className="h-11 shrink-0 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-[#E2B866] focus:outline-none"
+        className="h-11 shrink-0 rounded border border-zinc-700 bg-zinc-950 px-2 text-sm text-white focus:border-[color:var(--accent-gold)] focus:outline-none"
       >
         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
           <option key={d} value={d}>{d}{ordinalSuffix(d)}</option>
@@ -103,7 +128,7 @@ function CycleStartDay() {
 }
 
 const HOW_IT_WORKS: { term: string; text: string }[] = [
-  { term: 'Local storage', text: 'Everything, including photos and PDFs, stays on this device. Only encrypted sync envelopes leave it, and only for people you pair.' },
+  { term: 'Local storage', text: 'Everything is stored on this device. Encrypted sync envelopes, including photos and PDFs up to 1.5 MB, leave it only for people you pair, and never for Private records.' },
   { term: 'Add and find', text: 'Household tab: pick a person or asset, open a section and tap + to add. Tap Copy on a record to copy its number.' },
   { term: 'Renewals', text: 'Schedule tab lists expiries and recurring tasks. Use + Calendar for a phone reminder 7 days ahead.' },
   { term: 'Emergency', text: 'Emergency tab shows blood group, allergies, ICE contacts and insurer helplines, and the offline QR card.' },
@@ -121,7 +146,7 @@ function HowKoshWorks() {
         <dl className="space-y-2">
           {HOW_IT_WORKS.map(({ term, text }) => (
             <div key={term}>
-              <dt className="font-mono text-[11px] font-bold text-[#D4AF37]">{term}</dt>
+              <dt className="font-mono text-[11px] font-bold text-[color:var(--accent-gold)]">{term}</dt>
               <dd className="text-xs text-zinc-400">{text}</dd>
             </div>
           ))}
@@ -154,6 +179,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
       <section className="space-y-2">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-gray-500">Preferences</h2>
+        <AppearanceToggle />
         <CycleStartDay />
         <SwitchRow
           label="HAPTIC VIBRATION"

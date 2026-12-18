@@ -38,11 +38,11 @@ function wedge(from: number, to: number): string {
   return `M ${x1} ${y1} A ${R_OUT} ${R_OUT} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${R_IN} ${R_IN} 0 0 0 ${x4} ${y4} Z`
 }
 
-/** Style of one sector: smoked obsidian glass, a red-tinted one for overdue items, champagne gold when selected. */
+/** Style of one sector (theme variables, see index.css): smoked glass, red-tinted overdue, champagne gold when selected. */
 function sectorStyle(id: HorizonId, isActive: boolean, count: number) {
-  if (isActive) return { fill: 'rgba(226, 184, 102, 0.16)', stroke: '#E2B866', width: 1.5, label: '#F2D28B', count: '#FFFFFF' }
-  if (id === 'overdue' && count > 0) return { fill: 'rgba(248, 113, 113, 0.10)', stroke: 'rgba(248, 113, 113, 0.35)', width: 1, label: '#F87171', count: '#F87171' }
-  return { fill: 'rgba(20, 24, 34, 0.82)', stroke: 'rgba(255, 255, 255, 0.12)', width: 1, label: '#94A3B8', count: '#E2E8F0' }
+  if (isActive) return { fill: 'var(--dial-on-fill)', stroke: 'var(--dial-on-stroke)', width: 1.5, label: 'var(--dial-on-label)', count: 'var(--dial-on-count)' }
+  if (id === 'overdue' && count > 0) return { fill: 'var(--dial-od-fill)', stroke: 'var(--dial-od-stroke)', width: 1, label: 'var(--dial-od-text)', count: 'var(--dial-od-text)' }
+  return { fill: 'var(--dial-in-fill)', stroke: 'var(--dial-in-stroke)', width: 1, label: 'var(--dial-in-label)', count: 'var(--dial-in-count)' }
 }
 
 /**
@@ -93,7 +93,7 @@ export function HorizonArc({ active, counts, hubWindow, hubTotal, hubCount, hubL
   const [rx2, ry2] = pt(R_IN - 8, 0)
 
   return (
-    <div className="relative mx-auto w-full max-w-[380px] select-none" style={{ background: 'radial-gradient(70% 80% at 50% 100%, rgba(226, 184, 102, 0.07) 0%, rgba(226, 184, 102, 0) 70%)' }}>
+    <div className="relative mx-auto w-full max-w-[380px] select-none" style={{ background: 'radial-gradient(70% 80% at 50% 100%, var(--dial-glow) 0%, transparent 70%)' }}>
       <svg
         ref={svg}
         viewBox="0 0 320 152"
@@ -114,12 +114,12 @@ export function HorizonArc({ active, counts, hubWindow, hubTotal, hubCount, hubL
         onPointerMove={(e) => dragging.current && fromPointer(e.clientX, e.clientY)}
         onPointerUp={() => (dragging.current = false)}
         onPointerCancel={() => (dragging.current = false)}
-        className="block h-auto w-full touch-none focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E2B866]"
+        className="block h-auto w-full touch-none focus:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--accent-gold)]"
       >
         <defs>
           <radialGradient id="kosh-medallion" cx="0.5" cy="0" r="1">
-            <stop offset="0%" stopColor="#1B1F2B" />
-            <stop offset="100%" stopColor="#0B0D13" />
+            <stop offset="0%" style={{ stopColor: 'var(--dial-med-from)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--dial-med-to)' }} />
           </radialGradient>
           <filter id="kosh-orb-glow" x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="3" result="b" />
@@ -140,21 +140,21 @@ export function HorizonArc({ active, counts, hubWindow, hubTotal, hubCount, hubL
           const top = ly - ((lines.length * 11 + 20) / 2) + 9
           return (
             <g key={h.id}>
-              <path d={wedge(start - GAP / 2, start - 45 + GAP / 2)} fill={s.fill} stroke={s.stroke} strokeWidth={s.width} />
+              <path d={wedge(start - GAP / 2, start - 45 + GAP / 2)} style={{ fill: s.fill, stroke: s.stroke }} strokeWidth={s.width} />
               {Array.from({ length: 8 }, (_, t) => {
                 const a = start - 5 * (t + 1)
                 const [x1, y1] = pt(R_IN + 3, a)
                 const [x2, y2] = pt(R_IN + 10, a)
-                return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} stroke={isActive ? '#E2B866' : 'rgba(255, 255, 255, 0.14)'} strokeWidth={1} strokeLinecap="round" pointerEvents="none" />
+                return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: isActive ? 'var(--dial-tick-on)' : 'var(--dial-tick)' }} strokeWidth={1} strokeLinecap="round" pointerEvents="none" />
               })}
-              <text textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="0.6" fill={s.label} pointerEvents="none">
+              <text textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="0.6" style={{ fill: s.label }} pointerEvents="none">
                 {lines.map((line, n) => (
                   <tspan key={line} x={lx} y={top + n * 11}>
                     {line}
                   </tspan>
                 ))}
               </text>
-              <text x={lx} y={top + lines.length * 11 + 14} textAnchor="middle" fontSize="17" fontWeight="700" fill={s.count} style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
+              <text x={lx} y={top + lines.length * 11 + 14} textAnchor="middle" fontSize="17" fontWeight="700" style={{ fill: s.count, fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
                 {counts[h.id]}
               </text>
             </g>
@@ -162,18 +162,18 @@ export function HorizonArc({ active, counts, hubWindow, hubTotal, hubCount, hubL
         })}
 
         {/* Glowing indicator orb on the active sector's outer rim. */}
-        <circle cx={orb[0]} cy={orb[1]} r={5} fill="#F2D28B" filter="url(#kosh-orb-glow)" pointerEvents="none" />
+        <circle cx={orb[0]} cy={orb[1]} r={5} style={{ fill: 'var(--dial-orb)' }} filter="url(#kosh-orb-glow)" pointerEvents="none" />
 
         {/* Recessed medallion. */}
         <circle cx={CX} cy={CY} r={R_IN - 8} fill="url(#kosh-medallion)" pointerEvents="none" />
-        <path d={`M ${rx1} ${ry1} A ${R_IN - 8} ${R_IN - 8} 0 0 1 ${rx2} ${ry2}`} fill="none" stroke="rgba(226, 184, 102, 0.38)" strokeWidth={1} pointerEvents="none" />
-        <text x={CX} y={CY - 54} textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="1.2" fill="#F2D28B" pointerEvents="none">
+        <path d={`M ${rx1} ${ry1} A ${R_IN - 8} ${R_IN - 8} 0 0 1 ${rx2} ${ry2}`} fill="none" style={{ stroke: 'var(--dial-med-rim)' }} strokeWidth={1} pointerEvents="none" />
+        <text x={CX} y={CY - 54} textAnchor="middle" fontSize="10" fontWeight="600" letterSpacing="1.2" style={{ fill: 'var(--dial-hub-title)' }} pointerEvents="none">
           {hubLabel}
         </text>
-        <text x={CX} y={CY - 27} textAnchor="middle" fontSize="26" fontWeight="700" fill="#E2B866" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
+        <text x={CX} y={CY - 27} textAnchor="middle" fontSize="26" fontWeight="700" style={{ fill: 'var(--dial-hub-count)', fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
           {hubCount}
         </text>
-        <text textAnchor="middle" fontSize="11" fill="#94A3B8" style={{ fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
+        <text textAnchor="middle" fontSize="11" style={{ fill: 'var(--dial-hub-sub)', fontVariantNumeric: 'tabular-nums' }} pointerEvents="none">
           {sub.map((line, n) => (
             <tspan key={n} x={CX} y={CY - 10 + n * 12}>
               {line}

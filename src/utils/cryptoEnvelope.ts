@@ -179,8 +179,20 @@ export async function importPairingBundle(pairingPayload: string): Promise<Impor
 
 // --- Envelope payload ---------------------------------------------------------------
 
-/** A record as it travels: no attachment blobs, no pointer into the (never synced) legacy document store, no legacy tier. */
-export type SyncRecord = Omit<HouseholdRecord, 'attachments' | 'attachmentId' | 'legacyDocumentId' | 'visibility' | 'isPrivate'>
+/** Largest single photo / PDF that travels in an envelope. Bigger files stay on their device (metadata still syncs). */
+export const MAX_SYNC_ATTACHMENT_BYTES = Math.round(1.5 * 1024 * 1024)
+/** Raw bytes of attachments per envelope, so one mailbox stays well inside the relay's limit. Files past it are skipped like oversized ones. */
+export const SYNC_ATTACHMENT_BUDGET_BYTES = 8 * 1024 * 1024
+
+/** An attachment as it travels. `data` (base64) is absent when the file was skipped; type and size always sync. */
+export interface SyncAttachment {
+  type: string
+  size: number
+  data?: string
+}
+
+/** A record as it travels: attachments as base64, no pointer into the (never synced) legacy document store, no legacy tier. */
+export type SyncRecord = Omit<HouseholdRecord, 'attachments' | 'attachmentId' | 'legacyDocumentId' | 'visibility' | 'isPrivate' | 'skippedAttachments'> & { attachments?: SyncAttachment[] }
 /** What a Trusted Viewer learns about a member / asset: just enough to label records. */
 export type SyncMemberRef = Pick<HouseholdMember, 'id' | 'name' | 'role'>
 export type SyncAssetRef = Pick<HouseholdAsset, 'id' | 'name' | 'type'>
@@ -235,7 +247,7 @@ export interface EncryptedEnvelope {
 function toSyncRecord(record: HouseholdRecord): SyncRecord {
   // Destructured away rather than deleted: the omitted fields can never ride along in `rest`.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { attachments, attachmentId, legacyDocumentId, visibility, isPrivate, ...rest } = record
+  const { attachments, attachmentId, legacyDocumentId, visibility, isPrivate, skippedAttachments, ...rest } = record
   // Normalise a legacy `visibility === 'trusted'` into the flag so receivers only need to know one scheme.
   return { ...rest, shareWithTrusted: isSharedWithTrusted(record) || undefined }
 }
@@ -279,6 +291,51 @@ export function selectForRole(role: SyncRole, source: SyncSource, now: Date = ne
   return { schema: 1, vaultId: source.vaultId, role, generatedAt: now.toISOString(), members, assets, records, ...(cadences ? { cadences } : {}), ...(deletedIds ? { deletedIds } : {}) }
 }
 
+/** Adds the (compressed) photos and PDFs of every record that made it into the payload, within the per-file and per-envelope limits. */
+async function attachFiles(payload: SyncPayload, source: SyncSource): Promise<void> {
+  const files = new Map(source.records.map((r) => [r.id, r.attachments]))
+  let budget = SYNC_ATTACHMENT_BUDGET_BYTES
+  const missing = new Map(source.records.map((r) => [r.id, r.skippedAttachments]))
+  for (const record of payload.records) {
+    const blobs = files.get(record.id) ?? []
+    // Files this device never received (the other side skipped them) are re-listed, so the receiver keeps its copy.
+    const held = (missing.get(record.id) ?? []).map(({ type, size }) => ({ type, size }))
+    if (blobs.length === 0 && held.length === 0) continue
+    const wire: SyncAttachment[] = [...held]
+    for (const blob of blobs) {
+      if (blob.size > MAX_SYNC_ATTACHMENT_BYTES || blob.size > budget) {
+        wire.push({ type: blob.type, size: blob.size })
+        continue
+      }
+      budget -= blob.size
+      wire.push({ type: blob.type, size: blob.size, data: toBase64(new Uint8Array(await blob.arrayBuffer())) })
+    }
+    record.attachments = wire
+  }
+}
+
+/**
+ * Turns an incoming record's attachments back into Blobs without ever losing a local file: a skipped (oversized)
+ * attachment keeps the matching local Blob when there is one. `wire` undefined (an older sender) keeps all local files.
+ * `skipped` lists the files that exist only on the sender's device.
+ */
+export function attachmentsFromWire(wire: SyncAttachment[] | undefined, local: Blob[] | undefined): { blobs: Blob[] | undefined; skipped: { type: string; size: number }[] } {
+  if (wire === undefined) return { blobs: local, skipped: [] }
+  const pool = [...(local ?? [])]
+  const blobs: Blob[] = []
+  const skipped: { type: string; size: number }[] = []
+  for (const item of wire) {
+    if (item.data !== undefined) {
+      blobs.push(new Blob([fromBase64(item.data)], { type: item.type }))
+      continue
+    }
+    const at = pool.findIndex((b) => b.size === item.size && b.type === item.type)
+    if (at >= 0) blobs.push(pool.splice(at, 1)[0])
+    else skipped.push({ type: item.type, size: item.size })
+  }
+  return { blobs: blobs.length > 0 ? blobs : undefined, skipped }
+}
+
 /** Bound into the GCM tag, so editing `version`, `role` or `timestamp` on an envelope makes it fail to open. */
 const aadFor = (version: number, role: SyncRole, timestamp: string) => encoder.encode(`kosh-envelope|v${version}|${role}|${timestamp}`)
 
@@ -286,6 +343,7 @@ const aadFor = (version: number, role: SyncRole, timestamp: string) => encoder.e
 export async function buildEncryptedEnvelope(role: SyncRole, key: CryptoKey, source: SyncSource, now: Date = new Date()): Promise<EncryptedEnvelope> {
   if (!isRole(role)) throw new EnvelopeError('Unknown envelope role.')
   const payload = selectForRole(role, source, now)
+  await attachFiles(payload, source)
   const timestamp = now.toISOString()
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const ciphertext = await crypto.subtle.encrypt(
@@ -316,6 +374,12 @@ function validatePayload(value: unknown, envelope: EncryptedEnvelope): SyncPaylo
   for (const r of records) {
     if (!isObject(r) || typeof r.id !== 'string' || typeof r.ownerId !== 'string' || typeof r.subType !== 'string' || typeof r.title !== 'string' || typeof r.updatedAt !== 'string') {
       throw new EnvelopeError('Payload has a malformed record.')
+    }
+    if (r.attachments !== undefined) {
+      if (!Array.isArray(r.attachments)) throw new EnvelopeError('Payload has malformed attachments.')
+      for (const a of r.attachments) {
+        if (!isObject(a) || typeof a.type !== 'string' || typeof a.size !== 'number' || (a.data !== undefined && typeof a.data !== 'string')) throw new EnvelopeError('Payload has a malformed attachment.')
+      }
     }
     // Defence in depth: a conforming sender never emits these, so a peer that does is buggy or hostile.
     if (isPrivateRecord(r as unknown as HouseholdRecord)) throw new EnvelopeError('Payload contains a private record.')
@@ -424,7 +488,8 @@ export async function verifyEnvelopeRoundTrip(): Promise<RoundTripReport> {
     check('trusted_viewer gets only referenced member names', tvPayload.members.length === 1 && tvPayload.members[0].name === 'Asha' && !('dob' in tvPayload.members[0]) && tvPayload.assets.length === 0)
 
     const wire = JSON.stringify([coPayload, tvPayload])
-    check('no attachments or legacy pointers on the wire', !wire.includes('attachments') && !wire.includes('legacyDocumentId') && !wire.includes('"isPrivate"'))
+    check('no legacy pointers or private flags on the wire', !wire.includes('legacyDocumentId') && !wire.includes('"isPrivate"'))
+    check('attachments of shared records travel; private ones do not', coPayload.records.find((r) => r.id === 'shared')?.attachments?.[0]?.data === 'eA==' && !wire.includes('"id":"private"'))
     check('IV is fresh per envelope', (await buildEncryptedEnvelope('co_owner', co.cryptoKey, source)).iv !== coEnvelope.iv)
 
     check('wrong key is rejected', await rejects(() => openEncryptedEnvelope(coEnvelope, tvImported.cryptoKey)))

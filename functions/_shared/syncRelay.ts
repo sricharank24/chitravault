@@ -17,7 +17,8 @@ export interface RelayStore {
 }
 
 export const MAILBOX_TTL_SECONDS = 90 * 24 * 60 * 60
-export const MAX_ENVELOPE_BYTES = 2 * 1024 * 1024
+// Room for the records plus attachments (the client budgets 8 MB of raw files per envelope, ~10.7 MB as base64).
+export const MAX_ENVELOPE_BYTES = 16 * 1024 * 1024
 export const WRITE_TOKEN_HEADER = 'x-kosh-write-token'
 
 const CHANNEL_ID = /^[a-f0-9]{64}$/

@@ -32,7 +32,7 @@ interface LockScreenProps {
 
 const SHELL = 'w-full max-w-md mx-auto min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100 flex flex-col justify-between p-6 select-none'
 const BTN =
-  'rounded border border-zinc-800 bg-zinc-900/60 py-3 font-mono text-xs uppercase tracking-wider text-zinc-200 transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37] disabled:opacity-40 disabled:hover:border-zinc-800 disabled:hover:text-zinc-200'
+  'rounded border border-zinc-800 bg-zinc-900/60 py-3 font-mono text-xs uppercase tracking-wider text-zinc-200 transition-colors hover:border-[color:var(--accent-gold)]/60 hover:text-[color:var(--accent-gold)] disabled:opacity-40 disabled:hover:border-zinc-800 disabled:hover:text-zinc-200'
 const BTN_PRIMARY =
   'btn-gold rounded py-3 font-mono text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-40'
 
@@ -42,7 +42,7 @@ function PinDots({ length }: { length: number }) {
       {Array.from({ length: PIN_MAX_LENGTH }, (_, i) => (
         <span
           key={i}
-          className={`h-3 w-3 rounded-full border ${i < length ? 'border-[#D4AF37] bg-[#D4AF37]' : 'border-zinc-700'}`}
+          className={`h-3 w-3 rounded-full border ${i < length ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]' : 'border-zinc-700'}`}
         />
       ))}
     </div>
@@ -89,7 +89,7 @@ function CrisisTriageSheet({ onClose }: { onClose: () => void }) {
     <a
       key={`${label}-${phone}`}
       href={toTelHref(phone)}
-      className="flex items-start gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-3 py-3 font-mono text-xs uppercase tracking-wider text-[#D4AF37]"
+      className="flex items-start gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-3 py-3 font-mono text-xs uppercase tracking-wider text-[color:var(--accent-gold)]"
     >
       <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1 break-words">{label}</span>
@@ -323,7 +323,7 @@ function UnlockPanel({ onUnlocked }: { onUnlocked: () => void }) {
     <div className={`${SHELL} justify-start items-center gap-6`}>
       <header className="flex flex-col items-center gap-3 text-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-widest text-[#D4AF37]">KOSH</h1>
+          <h1 className="text-2xl font-bold tracking-widest text-[color:var(--accent-gold)]">KOSH</h1>
           <p className="font-mono text-xs uppercase tracking-widest text-zinc-400">// VAULT LOCKED</p>
         </div>
         <button
@@ -425,9 +425,9 @@ function SetupPanel({ onSetupComplete, onSkipSetup }: Pick<LockScreenProps, 'onS
   if (step === 'biometric') {
     return (
       <div className={SHELL}>
-        <header className="text-center font-mono text-xs uppercase tracking-widest text-[#D4AF37]">[ KOSH // ENABLE BIOMETRICS ]</header>
+        <header className="text-center font-mono text-xs uppercase tracking-widest text-[color:var(--accent-gold)]">[ KOSH // ENABLE BIOMETRICS ]</header>
         <div className="flex flex-col gap-3 text-center">
-          <Fingerprint className="mx-auto h-12 w-12 text-[#D4AF37]" />
+          <Fingerprint className="mx-auto h-12 w-12 text-[color:var(--accent-gold)]" />
           <p className="text-sm text-zinc-400">Unlock with your fingerprint or Face ID. Your PIN always remains as a fallback.</p>
           {error && <p className="font-mono text-[11px] uppercase text-red-400" role="alert">{error}</p>}
           <button type="button" onClick={enableBiometrics} disabled={isBusy} className={BTN_PRIMARY}>
@@ -444,7 +444,7 @@ function SetupPanel({ onSetupComplete, onSkipSetup }: Pick<LockScreenProps, 'onS
 
   return (
     <div className={SHELL}>
-      <header className="text-center font-mono text-xs uppercase tracking-widest text-[#D4AF37]">
+      <header className="text-center font-mono text-xs uppercase tracking-widest text-[color:var(--accent-gold)]">
         [ KOSH // {step === 'create' ? 'SET MASTER PIN' : 'CONFIRM MASTER PIN'} ]
       </header>
       <div className="flex flex-col gap-3">

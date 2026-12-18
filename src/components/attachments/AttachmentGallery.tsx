@@ -32,7 +32,7 @@ export function AttachmentGallery({ attachments, title }: AttachmentGalleryProps
             className="h-28 w-28 shrink-0 overflow-hidden border border-vault clip-chamfer-sm"
           >
             {isPdf(blob) ? (
-              <span className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#0D0F14] text-gray-300">
+              <span className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[color:var(--bg-surface)] text-gray-300">
                 <FileText className="h-8 w-8" />
                 <span className="font-mono text-xs">PDF {index + 1}</span>
               </span>
@@ -60,7 +60,7 @@ export function AttachmentGallery({ attachments, title }: AttachmentGalleryProps
             <object
               data={openUrl}
               type="application/pdf"
-              className="h-full w-full max-w-3xl bg-white"
+              className="h-full w-full max-w-3xl" style={{ background: '#fff' }}
               onClick={(e) => e.stopPropagation()}
             >
               <p className="p-4 text-sm text-black" onClick={(e) => e.stopPropagation()}>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -10,6 +10,17 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="100% offline, air-gapped sovereign household ledger and continuity vault." />
+    <script>
+      // Apply the saved theme before first paint so there is no dark/light flash.
+      try {
+        var t = localStorage.getItem('kosh_theme') === 'light' ? 'light' : 'dark';
+        var r = document.documentElement;
+        r.setAttribute('data-theme', t);
+        if (t === 'light') r.classList.remove('dark');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'light' ? '#F7F6F2' : '#0A0C10');
+        document.querySelector('meta[name="color-scheme"]').setAttribute('content', t);
+      } catch (e) {}
+    </script>
     <title>Kosh</title>
   </head>
   <body>

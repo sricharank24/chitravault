@@ -24,7 +24,7 @@ export const ActionButton: React.FC<ActionButtonProps> = ({
   };
 
   const variantStyles = {
-    primary: 'btn-gold font-semibold focus-visible:ring-[#C8963E]',
+    primary: 'btn-gold font-semibold focus-visible:ring-[color:var(--accent-gold)]',
     secondary: 'bg-vault-card hover:bg-vault-base text-gray-200 border border-vault',
     danger: 'bg-accent-crimson hover:brightness-110 text-white focus-visible:ring-accent-crimson',
     ghost: 'bg-transparent hover:bg-vault-card text-gray-400 hover:text-gray-200',

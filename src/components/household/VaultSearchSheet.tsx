@@ -63,9 +63,9 @@ export function VaultSearchSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Search vault" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="mt-0 flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-b-2xl border border-white/10 border-t-0 bg-gradient-to-b from-[#161A23] to-[#0A0C10] sm:mt-6 sm:rounded-2xl">
+      <div onClick={(e) => e.stopPropagation()} className="mt-0 flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-b-2xl border border-white/10 border-t-0 bg-gradient-to-b from-[color:var(--bg-surface-hover)] to-[color:var(--bg-canvas)] sm:mt-6 sm:rounded-2xl">
         <div className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2.5">
-          <Search className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
+          <Search className="h-4 w-4 shrink-0 text-[color:var(--accent-gold)]" aria-hidden="true" />
           <input
             autoFocus
             type="search"
@@ -85,12 +85,12 @@ export function VaultSearchSheet({ onClose }: { onClose: () => void }) {
           <ul className="flex flex-col gap-2">
             {hits.map((hit) => (
               <li key={hit.key}>
-                <button type="button" onClick={() => open(hit)} className="flex w-full items-start justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#11141B] px-3 py-2.5 text-left active:border-[#D4AF37]/60 active:bg-[#161A23] touch-manipulation">
+                <button type="button" onClick={() => open(hit)} className="flex w-full items-start justify-between gap-3 rounded-xl border border-white/[0.08] bg-[color:var(--bg-surface)] px-3 py-2.5 text-left active:border-[color:var(--accent-gold)]/60 active:bg-[color:var(--bg-surface-hover)] touch-manipulation">
                   <span className="min-w-0">
                     <span className="block break-words text-sm font-semibold text-white">{hit.title}</span>
                     {hit.line && <span className="block break-words text-xs text-slate-400">{hit.line}</span>}
                   </span>
-                  <span className="max-w-[40%] shrink-0 break-words rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2 py-0.5 text-[10px] font-bold text-[#D4AF37]">{hit.location}</span>
+                  <span className="max-w-[40%] shrink-0 break-words rounded-full border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 px-2 py-0.5 text-[10px] font-bold text-[color:var(--accent-gold)]">{hit.location}</span>
                 </button>
               </li>
             ))}

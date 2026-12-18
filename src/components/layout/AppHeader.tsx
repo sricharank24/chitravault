@@ -75,7 +75,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onLockClick, onSettingsCli
             aria-label="Vault space"
             value={space.kind === 'external' ? space.vaultId : LOCAL_SPACE}
             onChange={(e) => setActiveSpaceId(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-[#D4AF37] focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-md border border-zinc-700 bg-vault-card px-2 font-mono text-xs font-bold text-gray-200 focus:border-[color:var(--accent-gold)] focus:outline-none"
           >
             <option value={LOCAL_SPACE}>My Household</option>
             {pairedVaults.map((v) => (

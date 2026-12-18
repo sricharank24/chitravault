@@ -100,7 +100,7 @@ export function AttachmentField({ attachments, onAdd, onRemove, disabled, hint }
           {attachments.map((blob, index) => (
             <div key={index} className="relative h-24 w-24">
               {isPdf(blob) ? (
-                <div className="flex h-24 w-24 flex-col items-center justify-center gap-1 border border-vault bg-[#0D0F14] text-gray-300 clip-chamfer-sm">
+                <div className="flex h-24 w-24 flex-col items-center justify-center gap-1 border border-vault bg-[color:var(--bg-surface)] text-gray-300 clip-chamfer-sm">
                   <FileText className="h-7 w-7" />
                   <span className="font-mono text-[10px]">PDF</span>
                 </div>

@@ -65,7 +65,7 @@ export function OfflineEmergencyQrCard({ text }: Props) {
           Works if your phone is dead or locked—any phone camera can scan this offline to view your Blood Group, ICE Contact, and Cashless TPA Helpline
         </p>
       </div>
-      <div ref={box} className="mx-auto rounded bg-white p-3">
+      <div ref={box} className="mx-auto rounded p-3" style={{ background: '#fff' }}>
         <QRCodeSVG value={text} size={200} level="M" />
       </div>
       <button

@@ -24,7 +24,7 @@ export function WhoIsUsingPrompt() {
         <p className="text-xs text-slate-400">Pick your profile and Kosh will open on it. You can still look at everyone else.</p>
         <div className="flex flex-col gap-2">
           {members.map((m) => (
-            <button key={m.id} type="button" onClick={() => choose(m.id, m.name)} className="min-h-12 rounded-lg border border-white/10 bg-[#11151F] px-3 text-left text-sm font-semibold text-slate-100 touch-manipulation active:border-[#E2B866]">
+            <button key={m.id} type="button" onClick={() => choose(m.id, m.name)} className="min-h-12 rounded-lg border border-white/10 bg-[color:var(--bg-surface)] px-3 text-left text-sm font-semibold text-slate-100 touch-manipulation active:border-[color:var(--accent-gold)]">
               {m.name}
             </button>
           ))}

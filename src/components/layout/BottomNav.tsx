@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
   const tabs = lens === 'trusted' ? allTabs.filter((tab) => tab.id !== 'schedule') : allTabs;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0A0D14]/85 backdrop-blur-xl pb-safe print:hidden">
+    <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[color:var(--bg-surface)]/85 backdrop-blur-xl pb-safe print:hidden">
       <div className="flex items-center justify-around max-w-md sm:max-w-lg mx-auto px-2 py-2">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -32,10 +32,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
               className={twMerge(
                 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-xs font-medium transition',
                 'relative',
-                isActive ? 'text-[#E2B866] font-semibold' : 'text-[#64748B] hover:text-slate-300'
+                isActive ? 'text-[color:var(--accent-gold)] font-semibold' : 'text-[color:var(--text-muted)] hover:text-slate-300'
               )}
             >
-              {isActive && <span aria-hidden="true" className="absolute -top-2 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-[#E2B866]" />}
+              {isActive && <span aria-hidden="true" className="absolute -top-2 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-[color:var(--accent-gold)]" />}
               {tab.icon}
               <span>{tab.label}</span>
             </button>

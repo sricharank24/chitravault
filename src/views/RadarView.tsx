@@ -11,7 +11,7 @@ import { FlowToggle } from '../components/ui/FlowToggle'
 import { getDocumentCashflow, type FlowType } from '../utils/recordSchemas'
 import { buildHouseholdTimeline, type HouseholdTimelineItem } from '../utils/householdTimeline'
 import { RecordDrawer } from '../components/household/RecordDrawer'
-import { QuickAddCadenceBar, FREQUENCY_OPTIONS, cadenceInputClass } from '../components/QuickAddCadenceBar'
+import { QuickAddCadenceBar, FREQUENCY_OPTIONS, cadenceInputClass, type CadencePrefill } from '../components/QuickAddCadenceBar'
 import { completeCadence, undoCadence } from '../utils/cadenceActions'
 import { addMonthsIso, todayIso } from '../utils/cadenceDates'
 import { downloadIcs } from '../utils/ics'
@@ -69,7 +69,7 @@ function TitleRow({ title, date, dimmed }: { title: string; date: string; dimmed
   return (
     <span className="flex items-start justify-between gap-3">
       <span className={`min-w-0 flex-1 break-words text-sm font-semibold leading-snug ${dimmed ? 'text-slate-500 line-through' : 'text-white'}`}>{title}</span>
-      <span className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${overdue ? 'text-[#F87171]' : 'text-[#E2B866]'}`}>{formatDue(date)}</span>
+      <span className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${overdue ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent-gold)]'}`}>{formatDue(date)}</span>
     </span>
   )
 }
@@ -77,11 +77,17 @@ function TitleRow({ title, date, dimmed }: { title: string; date: string; dimmed
 function Amount({ amount, flow }: { amount: number; flow: FlowType }) {
   const masked = usePrivacyMask()
   return (
-    <span className={`font-mono text-sm font-bold tabular-nums ${flow === 'incoming' ? 'text-[#34D399]' : 'text-[#E2E8F0]'}`}>
+    <span className={`font-mono text-sm font-bold tabular-nums ${flow === 'incoming' ? 'text-[color:var(--success)]' : 'text-[color:var(--text-primary)]'}`}>
       {flow === 'incoming' ? '+' : '-'}
       {rupees(amount, masked)}
     </span>
   )
+}
+
+/** "Mark Paid" for money going out, "Mark Received" for money coming in, "Done" for a task with no amount. */
+function completionLabels(c: Pick<Cadence, 'amount' | 'flowType'>): { button: string; done: string } {
+  if (!c.amount || c.amount <= 0) return { button: 'Done', done: 'Marked Done' }
+  return (c.flowType ?? 'outgo') === 'incoming' ? { button: 'Mark Received', done: 'Marked Received' } : { button: 'Mark Paid', done: 'Marked Paid' }
 }
 
 interface CadenceRowProps {
@@ -91,9 +97,13 @@ interface CadenceRowProps {
   onStartEdit: () => void
   onStopEdit: () => void
   canDelete: boolean
+  /** Opens the composer pre-filled from this task. */
+  onDuplicate: (prefill: Omit<CadencePrefill, 'nonce'>) => void
+  /** Reports a completion so the screen can confirm it. */
+  onCompleted: (message: string) => void
 }
 
-function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, canDelete }: CadenceRowProps) {
+function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, canDelete, onDuplicate, onCompleted }: CadenceRowProps) {
   const [isBusy, setIsBusy] = useState(false)
 
   const [editTitle, setEditTitle] = useState(cadence.title)
@@ -120,7 +130,16 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
     onStopEdit()
   }
 
-  const handleSaveEdit = async () => {
+  const prefillFromEdit = (advanceMonth: boolean): Omit<CadencePrefill, 'nonce'> => ({
+    title: editTitle.trim(),
+    dueDate: advanceMonth && editDueDate ? addMonthsIso(editDueDate, 1) : editDueDate,
+    frequencyMonths: editFrequencyMonths,
+    amount: editAmount.trim(),
+    flow: editFlow,
+    keepPrivate: Boolean(cadence.isPrivate),
+  })
+
+  const handleSaveEdit = async (andAnother = false) => {
     if (!editTitle.trim()) return
     await db.cadences.update(cadence.id, {
       title: editTitle.trim(),
@@ -135,6 +154,8 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
       frequencyMonths: editFrequencyMonths,
     })
     onStopEdit()
+    // Save & Add Another: the saved task stays, and a copy opens in the composer a month later (it gets its own id and syncId).
+    if (andAnother) onDuplicate(prefillFromEdit(true))
   }
 
 
@@ -144,6 +165,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
     navigator.vibrate?.(10) // haptic tick only: no sound
     try {
       await completeCadence(cadence)
+      onCompleted(completionLabels(cadence).done)
     } finally {
       setIsBusy(false)
     }
@@ -161,7 +183,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
 
   if (isEditing) {
     return (
-      <div className="sched-card flex flex-col gap-2 !border-[#E2B866]/40 text-left">
+      <div className="sched-card flex flex-col gap-2 !border-[color:var(--accent-gold)]/40 text-left">
         <input
           autoFocus
           type="text"
@@ -208,10 +230,15 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
             type="button"
             size="sm"
             disabled={!editTitle.trim()}
-            onClick={handleSaveEdit}
-            
+            onClick={() => void handleSaveEdit()}
           >
             Save Changes
+          </ActionButton>
+          <ActionButton type="button" variant="secondary" size="sm" disabled={!editTitle.trim()} onClick={() => void handleSaveEdit(true)}>
+            Save &amp; Add Another
+          </ActionButton>
+          <ActionButton type="button" variant="secondary" size="sm" disabled={!editTitle.trim()} onClick={() => { onStopEdit(); onDuplicate(prefillFromEdit(false)) }}>
+            Duplicate
           </ActionButton>
           <ActionButton type="button" variant="secondary" size="sm" onClick={onStopEdit}>
             Cancel
@@ -245,7 +272,7 @@ function CadenceRow({ cadence, isCompleted, isEditing, onStartEdit, onStopEdit, 
             </button>
           ) : (
             <button type="button" onClick={() => void markPaid()} disabled={isBusy} className={markPaidButton}>
-              ✓ Mark Paid
+              ✓ {completionLabels(cadence).button}
             </button>
           )}
         </div>
@@ -313,7 +340,7 @@ function HouseholdRadarRow({ entry, onOpen }: { entry: HouseholdTimelineItem; on
         <TitleRow title={entry.title} date={entry.expiryDate} />
         <span className="flex items-center gap-2 text-xs text-slate-400">
           <span>{CATEGORY_TAGS[entry.category] ?? entry.category}</span>
-          {entry.badge && <span className={entry.badge === 'urgent' ? 'text-[#F87171]' : 'text-[#E2B866]'}>{entry.badge === 'urgent' ? 'Urgent' : 'Renewal due'}</span>}
+          {entry.badge && <span className={entry.badge === 'urgent' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent-gold)]'}>{entry.badge === 'urgent' ? 'Urgent' : 'Renewal due'}</span>}
         </span>
       </button>
     </CardShell>
@@ -356,6 +383,16 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
   const [isCompletedExpanded, setIsCompletedExpanded] = useState(false)
   const [editingCadenceId, setEditingCadenceId] = useState<number | null>(null)
   const [horizon, setHorizon] = useState<HorizonId>('current')
+  const [prefill, setPrefill] = useState<CadencePrefill | undefined>()
+  const [toast, setToast] = useState<string | null>(null)
+  const showToast = (message: string) => {
+    setToast(message)
+    setTimeout(() => setToast(null), 2200)
+  }
+  const duplicate = (values: Omit<CadencePrefill, 'nonce'>) => {
+    setPrefill({ ...values, nonce: Date.now() })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   // The Billing Cycle Start Day lives in Settings; read when the tab opens.
   const [anchorDay] = useState(getStoredAnchorDay)
 
@@ -421,6 +458,8 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         onStartEdit={() => setEditingCadenceId(item.cadence.id)}
         onStopEdit={() => setEditingCadenceId((prev) => (prev === item.cadence.id ? null : prev))}
         canDelete={canDeleteTask(item.cadence)}
+        onDuplicate={duplicate}
+        onCompleted={showToast}
       />
     ) : item.kind === 'household' ? (
       <HouseholdRadarRow key={item.id} entry={item.entry} onOpen={setOpenRecordId} />
@@ -447,7 +486,7 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
         <h1 className="scroll-mt-32 whitespace-nowrap text-lg font-bold tracking-tight text-white">Schedule</h1>
         {ownCadences && (
           <div className="mt-2 mb-1">
-            <QuickAddCadenceBar />
+            <QuickAddCadenceBar prefill={prefill} />
           </div>
         )}
       </div>
@@ -503,6 +542,8 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
                   onStartEdit={() => setEditingCadenceId(cadence.id)}
                   onStopEdit={() => setEditingCadenceId((prev) => (prev === cadence.id ? null : prev))}
                   canDelete={canDeleteTask(cadence)}
+                  onDuplicate={duplicate}
+                  onCompleted={showToast}
                 />
               ))}
               {acknowledgedDocuments.map((doc) => (
@@ -514,6 +555,12 @@ export function RadarView({ onOpenDocument }: RadarViewProps) {
       )}
 
       <FeatureHintBanner id="schedule_tab">Renewals from your records appear here automatically. Drag the dial to switch between cycles.</FeatureHintBanner>
+
+      {toast && (
+        <div role="status" className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-lg border border-[color:var(--accent-gold)]/50 bg-zinc-900 px-4 py-2 text-xs font-semibold text-[color:var(--accent-gold)] shadow-lg">
+          {toast}
+        </div>
+      )}
 
       {openRecordId !== null &&
         (() => {

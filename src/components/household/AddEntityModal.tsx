@@ -19,7 +19,7 @@ const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 
 const ROLES: MemberRole[] = ['self', 'spouse', 'child', 'parent'];
 
 const inputClass =
-  'w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-[#D4AF37] focus:outline-none';
+  'w-full rounded border border-zinc-800 bg-black/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-[color:var(--accent-gold)] focus:outline-none';
 const labelClass = 'text-xs font-medium text-zinc-400';
 
 /** Creates (or edits) a household member or a vehicle / property, then hands back its id so the caller can select it. */
@@ -129,7 +129,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
         className="flex max-h-[90vh] w-full max-w-md flex-col gap-3 overflow-y-auto border-t border-zinc-800 bg-zinc-950 p-4 pb-safe sm:rounded-lg sm:border"
       >
         <div className="flex items-center justify-between">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-widest text-[#D4AF37]">
+          <h3 className="font-mono text-xs font-bold uppercase tracking-widest text-[color:var(--accent-gold)]">
             {isEditing ? 'Edit' : 'Add'} {type === 'member' ? 'Member' : 'Asset'}
           </h3>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2.5 text-zinc-400 active:bg-zinc-800 touch-manipulation">
@@ -242,7 +242,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = (props) => {
                         setTenure(t);
                         setTenureTouched(true);
                       }}
-                      className={`h-11 rounded-lg border text-xs font-bold uppercase tracking-[0.12em] touch-manipulation ${tenure === t ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#D4AF37]' : 'border-white/[0.08] bg-[#11141B] text-slate-400'}`}
+                      className={`h-11 rounded-lg border text-xs font-bold uppercase tracking-[0.12em] touch-manipulation ${tenure === t ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)]' : 'border-white/[0.08] bg-[color:var(--bg-surface)] text-slate-400'}`}
                     >
                       {t === 'owned' ? 'Owned' : 'Rented'}
                     </button>

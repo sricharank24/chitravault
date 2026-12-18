@@ -63,7 +63,7 @@ export const CashlessPolicyModal: React.FC<CashlessPolicyModalProps> = ({ polici
                 className={`shrink-0 text-xs font-mono font-medium tracking-wide uppercase px-2.5 py-1.5 rounded-md border transition-colors ${
                   p.id === policy?.id
                     ? 'bg-accent-cyan/15 border-accent-cyan text-accent-cyan'
-                    : 'bg-[#0D0F14] border-vault text-gray-400'
+                    : 'bg-[color:var(--bg-surface)] border-vault text-gray-400'
                 }`}
               >
                 {p.title}

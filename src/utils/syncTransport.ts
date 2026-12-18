@@ -2,7 +2,7 @@ import type { EntityTable } from 'dexie'
 import { db, type IssuedPairing, type PairedVault } from '../db'
 import type { Cadence } from '../db'
 import type { HouseholdAsset, HouseholdMember, HouseholdRecord } from '../types/household'
-import { buildEncryptedEnvelope, getOrCreateVaultId, openEncryptedEnvelope, type DeletedIds, type EncryptedEnvelope, type SyncPayload, type SyncSource } from './cryptoEnvelope'
+import { attachmentsFromWire, buildEncryptedEnvelope, getOrCreateVaultId, openEncryptedEnvelope, type DeletedIds, type EncryptedEnvelope, type SyncPayload, type SyncAttachment, type SyncSource } from './cryptoEnvelope'
 import { pruneTombstones, untracked } from './changeTracking'
 import { isPrivateRecord } from './recordFlags'
 import { scopeId, scopeRecord, unscopeId, unscopeRecord } from './spaceIds'
@@ -205,6 +205,13 @@ export async function pullPairedVault(vaultId: string): Promise<PullReport> {
       const keep = new Set(incoming.map((row) => row.id))
       await table.bulkDelete(previousIds.filter((id) => !keep.has(id)) as never[])
     }
+    // Photos / PDFs: decode what arrived, keep any local file whose big original was skipped by the sender.
+    for (const record of records) {
+      const local = await db.household_records.get(record.id)
+      const { blobs, skipped } = attachmentsFromWire(record.attachments as unknown as SyncAttachment[] | undefined, local?.sourceVaultId === ownVaultId ? local.attachments : undefined)
+      record.attachments = blobs
+      record.skippedAttachments = skipped.length > 0 ? skipped : undefined
+    }
     await merge(db.household_members, members, previous.members)
     await merge(db.household_assets, assets, previous.assets)
     await merge(db.household_records, records, previous.records)
@@ -316,11 +323,17 @@ export async function pullCoOwnerUpstream(): Promise<UpstreamReport> {
         }
         const members = (payload.members as HouseholdMember[]).map((m) => ({ ...m, id: unscopeId(vid, m.id), isPrimary: undefined, isSample: undefined }))
         const assets = (payload.assets as HouseholdAsset[]).map((a) => ({ ...a, id: unscopeId(vid, a.id), isSample: undefined }))
-        const records = payload.records.map((r) => ({ ...unscopeRecord(vid, r as HouseholdRecord), isSample: undefined }))
+        const records = payload.records.map((r) => ({ ...unscopeRecord(vid, r as unknown as HouseholdRecord), isSample: undefined }))
+        for (const record of records) {
+          const local = await db.household_records.get(record.id)
+          const { blobs, skipped } = attachmentsFromWire(record.attachments as unknown as SyncAttachment[] | undefined, local && !local.sourceVaultId ? local.attachments : undefined)
+          record.attachments = blobs
+          record.skippedAttachments = skipped.length > 0 ? skipped : undefined
+        }
         await merge(db.household_members, members, (l) => ({ isPrimary: l.isPrimary, createdAt: l.createdAt }))
         await merge(db.household_assets, assets, (l) => ({ createdAt: l.createdAt }))
         await merge(db.household_records, records, (l) => ({
-          attachments: l.attachments, attachmentId: l.attachmentId, legacyDocumentId: l.legacyDocumentId,
+          attachmentId: l.attachmentId, legacyDocumentId: l.legacyDocumentId,
           isPrivate: undefined, visibility: undefined, createdAt: l.createdAt,
         }))
       }))

@@ -189,7 +189,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-[#F3F4F6] font-sans pb-24 print:bg-white print:pb-0">
+    <div className="min-h-screen bg-canvas text-[color:var(--text-primary)] font-sans pb-24 print:bg-white print:pb-0">
       {isLocked && (
         <LockScreen
           hasPin={auth.hasPin}

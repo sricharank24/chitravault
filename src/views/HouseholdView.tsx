@@ -186,7 +186,7 @@ export function HouseholdView() {
               type="button"
               onClick={() => setGapsOpen(true)}
               aria-label={`${totalCritical} critical gaps: view and fix`}
-              className="flex min-h-9 cursor-pointer items-center gap-1 rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-400 transition-colors hover:border-[#E2B866]/60 hover:text-[#F2D28B] active:border-[#E2B866] active:bg-[#E2B866]/10 active:text-[#F2D28B] touch-manipulation"
+              className="flex min-h-9 cursor-pointer items-center gap-1 rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-400 transition-colors hover:border-[color:var(--accent-gold)]/60 hover:text-[color:var(--accent-gold)] active:border-[color:var(--accent-gold)] active:bg-[color:var(--accent-gold)]/10 active:text-[color:var(--accent-gold)] touch-manipulation"
             >
               {`${totalCritical} CRITICAL GAP${totalCritical === 1 ? '' : 'S'}`}
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,10 +226,10 @@ export function HouseholdView() {
                 {selectedAsset && (
                   <p className="mt-1 flex flex-wrap items-center gap-1.5">
                     {selectedAsset.type === 'property' && (
-                      <span className="rounded border border-white/10 bg-[#11141B] px-1.5 py-0.5 micro-label !text-[10px] text-slate-300">{selectedAsset.tenure === 'rented' ? 'Rented' : 'Owned'}</span>
+                      <span className="rounded border border-white/10 bg-[color:var(--bg-surface)] px-1.5 py-0.5 micro-label !text-[10px] text-slate-300">{selectedAsset.tenure === 'rented' ? 'Rented' : 'Owned'}</span>
                     )}
                     {financedLender(entityRecords) && (
-                      <span className="rounded border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-1.5 py-0.5 micro-label !text-[10px] text-[#D4AF37]">Financed • {financedLender(entityRecords)}</span>
+                      <span className="rounded border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold)]/10 px-1.5 py-0.5 micro-label !text-[10px] text-[color:var(--accent-gold)]">Financed • {financedLender(entityRecords)}</span>
                     )}
                   </p>
                 )}

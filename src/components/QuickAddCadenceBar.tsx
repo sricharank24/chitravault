@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { db } from '../db'
 import { sourceVaultIdOf, useVaultSpace } from '../utils/vaultSpace'
-import { todayIso } from '../utils/cadenceDates'
+import { addMonthsIso, todayIso } from '../utils/cadenceDates'
 import { ActionButton } from './ui/ActionButton'
 import { FlowToggle } from './ui/FlowToggle'
 import type { FlowType } from '../utils/recordSchemas'
@@ -17,12 +17,24 @@ export const FREQUENCY_OPTIONS: { label: string; months: number }[] = [
 ]
 
 export const cadenceInputClass =
-  'block w-full min-w-0 max-w-full rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[#E2B866] focus:outline-none'
+  'block w-full min-w-0 max-w-full rounded-lg bg-[color:var(--bg-surface)] border border-white/10 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-[color:var(--accent-gold)] focus:outline-none'
 
 const inputClass = cadenceInputClass
 
+/** Values to pre-fill the composer with (Duplicate / Save & Add Another from an existing task). */
+export interface CadencePrefill {
+  title: string
+  dueDate: string
+  frequencyMonths: number
+  amount: string
+  flow: FlowType
+  keepPrivate: boolean
+  /** Changes on every request so the same values can be applied twice. */
+  nonce: number
+}
+
 /** A Google-Keep-style inline composer — no modal, saves straight to Dexie `cadences`. */
-export function QuickAddCadenceBar() {
+export function QuickAddCadenceBar({ prefill }: { prefill?: CadencePrefill }) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [title, setTitle] = useState('')
   const [dueDate, setDueDate] = useState(todayIso())
@@ -32,6 +44,19 @@ export function QuickAddCadenceBar() {
   const [isSaving, setIsSaving] = useState(false)
   const [keepPrivate, setKeepPrivate] = useState(false)
   const space = useVaultSpace()
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!prefill) return
+    setTitle(prefill.title)
+    setDueDate(prefill.dueDate)
+    setFrequencyMonths(prefill.frequencyMonths)
+    setAmount(prefill.amount)
+    setFlowType(prefill.flow)
+    setKeepPrivate(prefill.keepPrivate)
+    setIsExpanded(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill?.nonce])
 
   const reset = () => {
     setTitle('')
@@ -43,7 +68,7 @@ export function QuickAddCadenceBar() {
     setIsExpanded(false)
   }
 
-  const handleAdd = async () => {
+  const handleAdd = async (another = false) => {
     if (!title.trim() || isSaving) return
     setIsSaving(true)
     try {
@@ -60,8 +85,16 @@ export function QuickAddCadenceBar() {
         // Created inside a paired vault it belongs to that vault's shared schedule; Private keeps it on this device.
         sourceVaultId: sourceVaultIdOf(space),
         isPrivate: keepPrivate || undefined,
+        // The new task always gets its own id and syncId (assigned when it is created), never the one it was copied from.
       })
-      reset()
+      if (another) {
+        // Keep everything for a quick repeat; only the date moves on a month.
+        setDueDate(addMonthsIso(dueDate, 1))
+        setNotice('Saved. Ready for the next one.')
+        setTimeout(() => setNotice(null), 2200)
+      } else {
+        reset()
+      }
     } finally {
       setIsSaving(false)
     }
@@ -70,7 +103,7 @@ export function QuickAddCadenceBar() {
   const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault()
-      handleAdd()
+      void handleAdd()
     }
   }
 
@@ -79,7 +112,7 @@ export function QuickAddCadenceBar() {
       <button
         type="button"
         onClick={() => setIsExpanded(true)}
-        className="block w-full rounded-xl border border-white/10 bg-[#0F131C] px-3.5 py-2.5 text-left text-sm text-slate-500 transition active:border-[#E2B866]/40 touch-manipulation"
+        className="block w-full rounded-xl border border-white/10 bg-[color:var(--bg-surface)] px-3.5 py-2.5 text-left text-sm text-slate-500 transition active:border-[color:var(--accent-gold)]/40 touch-manipulation"
       >
         + Add a reminder or task...
       </button>
@@ -87,7 +120,7 @@ export function QuickAddCadenceBar() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-[#E2B866]/30 bg-[#0F131C] p-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-[color:var(--accent-gold)]/30 bg-[color:var(--bg-surface)] p-3">
       <div className="flex items-center gap-2">
         <input
           autoFocus
@@ -118,7 +151,7 @@ export function QuickAddCadenceBar() {
             onClick={() => setFrequencyMonths(option.months)}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               frequencyMonths === option.months
-                ? 'border-[#E2B866] bg-[#E2B866]/15 text-[#F2D28B]'
+                ? 'border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/15 text-[color:var(--accent-gold)]'
                 : 'border-vault text-gray-400 hover:text-gray-200'
             }`}
           >
@@ -138,7 +171,7 @@ export function QuickAddCadenceBar() {
       />
       <FlowToggle value={flowType} onChange={setFlowType} disabled={!amount.trim()} />
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-slate-300">
-        <input type="checkbox" checked={keepPrivate} onChange={(e) => setKeepPrivate(e.target.checked)} className="h-4 w-4 accent-[#D4AF37]" />
+        <input type="checkbox" checked={keepPrivate} onChange={(e) => setKeepPrivate(e.target.checked)} className="h-4 w-4 accent-[var(--accent-gold)]" />
         Keep private (this device only)
       </label>
 
@@ -147,7 +180,7 @@ export function QuickAddCadenceBar() {
           type="button"
           size="sm"
           disabled={isSaving || !title.trim()}
-          onClick={handleAdd}
+          onClick={() => void handleAdd()}
           className="flex-1 rounded-lg"
         >
           Add
@@ -156,6 +189,19 @@ export function QuickAddCadenceBar() {
           Cancel
         </ActionButton>
       </div>
+      <button
+        type="button"
+        disabled={isSaving || !title.trim()}
+        onClick={() => void handleAdd(true)}
+        className="h-10 rounded-lg border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold)]/10 text-sm font-bold text-[color:var(--accent-gold)] disabled:opacity-50 touch-manipulation"
+      >
+        Save &amp; Add Another
+      </button>
+      {notice && (
+        <p role="status" className="text-center text-xs font-semibold text-[color:var(--accent-gold)]">
+          {notice}
+        </p>
+      )}
     </div>
   )
 }
